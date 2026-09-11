@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
 // 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091122';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg } from './config.js?v=2026091122';
-import { toast } from './ui.js?v=2026091122';
-import { $ } from './dom.js?v=2026091122';
+import { VENDORS, MODELS } from './data.js?v=2026091124';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttCorrect, setSttCorrect, getSttCfg } from './config.js?v=2026091124';
+import { toast } from './ui.js?v=2026091124';
+import { $ } from './dom.js?v=2026091124';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -44,6 +44,26 @@ function syncForm() {
   $('#cfgBase').value = c.base || '';
   $('#cfgKey').value = c.key || '';
   $('#cfgSys').value = c.sys || '';
+  const sc = $('#cfgSttCorrect'); if (sc) sc.checked = getSttCorrect();
+  // STT 引擎设置
+  const st = getSttCfg();
+  $('#cfgSttProvider').value = st.provider;
+  $('#cfgSttLang').value = st.lang;
+  $('#cfgSttBase').value = st.base || '';
+  $('#cfgSttModel').value = st.model || 'whisper-1';
+  updateSttVisibility();
+}
+
+// 根据所选引擎显示对应字段
+function updateSttVisibility() {
+  const whisper = $('#cfgSttProvider').value === 'whisper';
+  const langRow = $('#sttLangRow'), baseRow = $('#sttBaseRow'), modelRow = $('#sttModelRow'), tip = $('#sttTip');
+  langRow.style.display = whisper ? 'none' : 'flex';
+  baseRow.style.display = whisper ? 'flex' : 'none';
+  modelRow.style.display = whisper ? 'flex' : 'none';
+  tip.textContent = whisper
+    ? 'Whisper 由你的浏览器直连 OpenAI 兼容的 /v1/audio/transcriptions（真·中英混合）。Base 留空则沿用上方 Base URL；若遇 CORS，用本页底部「本地代理」把 Base 改为 http://localhost:8787。'
+    : '浏览器内置免费、无需 Key；但同一时刻只支持单一语言，中/英请在此切换。开启「实时中间字」边说边显示。';
 }
 
 // 顶部按钮状态：已配置(Key/Base/Model 齐)显示绿点，否则提示未配置
@@ -73,11 +93,16 @@ function saveForm() {
     base: $('#cfgBase').value.trim(),
     key: $('#cfgKey').value.trim(),
     model,
-    sys: $('#cfgSys').value.trim()
+    sys: $('#cfgSys').value.trim(),
+    sttProvider: $('#cfgSttProvider').value,
+    sttLang: $('#cfgSttLang').value,
+    sttBase: $('#cfgSttBase').value.trim(),
+    sttModel: $('#cfgSttModel').value.trim() || 'whisper-1'
   });
   // 厂商切换后 style/ver 也要跟着走（用户可能手改了 vendor 但没触发 change）
   const p = vendorPreset($('#cfgVendor').value);
   if (p) setCfg({ style: p.style, ver: p.ver });
+  setSttCorrect($('#cfgSttCorrect').checked);
   updateBadge();
   toast('已保存全局模型配置（自学 / 自测 / 教练 共用）');
   closeSettings();
@@ -94,6 +119,7 @@ export function initSettings() {
     if (p) setCfg(p);          // 切厂商 → 自动带出该厂商的 base / 默认模型 / 协议
     syncForm();
   });
+  $('#cfgSttProvider').addEventListener('change', updateSttVisibility);
   $('#cfgModel').addEventListener('change', () => {
     $('#cfgModelCustom').style.display = $('#cfgModel').value === '__custom__' ? 'block' : 'none';
   });

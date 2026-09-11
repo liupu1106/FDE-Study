@@ -1,13 +1,13 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { DOMAINS } from './data.js?v=2026091122';
-import { applyTheme, getTheme, exportProgress, exportSummary, importProgress, setAll, resetProgress } from './store.js?v=2026091122';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters } from './render.js?v=2026091122';
-import { renderTestDomains, initSelfTest } from './selftest.js?v=2026091122';
-import { initCoach } from './coach.js?v=2026091122';
-import { initSettings } from './settings.js?v=2026091122';
-import { renderImpactRing } from './diagrams.js?v=2026091122';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091122';
-import { $, $$ } from './dom.js?v=2026091122';
+import { DOMAINS } from './data.js?v=2026091124';
+import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress } from './store.js?v=2026091124';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters } from './render.js?v=2026091124';
+import { renderTestDomains, initSelfTest } from './selftest.js?v=2026091124';
+import { initCoach } from './coach.js?v=2026091124';
+import { initSettings } from './settings.js?v=2026091124';
+import { renderImpactRing } from './diagrams.js?v=2026091124';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091124';
+import { $, $$ } from './dom.js?v=2026091124';
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
@@ -22,6 +22,18 @@ $('#exportJsonBtn').addEventListener('click', () => {
   const { name, text } = exportProgress();
   toast('已导出 ' + name);
   showExportModal(name, text, 'application/json');
+});
+
+// 对话导出：带样式 HTML（自包含，可直接打开/打印）与不带样式纯文本 MD 两种
+$('#exportChatHtmlBtn').addEventListener('click', () => {
+  const { name, text } = exportChatHTML();
+  toast('已生成带样式对话 ' + name);
+  showExportModal(name, text, 'text/html');
+});
+$('#exportChatMdBtn').addEventListener('click', () => {
+  const { name, text } = exportChatMD();
+  toast('已生成纯文本对话 ' + name);
+  showExportModal(name, text, 'text/markdown');
 });
 
 $('#importBtn').addEventListener('click', () => $('#importFile').click());

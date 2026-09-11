@@ -5,12 +5,14 @@
   --ok:#16a34a; --mid:#f59e0b; --todo:#9aa4b2; --warn:#dc2626;
   --shadow:0 6px 24px rgba(31,39,51,.08); --radius:14px;
   --radar:#2f6df6;
+  --ai-bg:#f3f0ff; --ai-border:#ddd6fe; --ai-ink:#6d28d9;   /* 教练气泡：浅紫卡片，与"你"的蓝色区分 */
 }
 [data-theme="dark"]{
   --bg:#0f1420; --panel:#171e2c; --ink:#e8edf6; --muted:#9aa6b8;
   --line:#26303f; --brand:#5b8bff; --brand-soft:#1a2436; --brand-ink:#93b4ff;
   --ok:#34d399; --mid:#fbbf24; --todo:#5b6678; --warn:#f87171;
   --shadow:0 6px 24px rgba(0,0,0,.4); --radar:#5b8bff;
+  --ai-bg:#1e1830; --ai-border:#3a2f5e; --ai-ink:#c4b5fd;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -179,15 +181,32 @@ section.block>p.desc{color:var(--muted);margin:0 0 16px;font-size:13.5px}
 .coach-cfg input:focus,.coach-cfg select:focus,.coach-cfg textarea:focus{border-color:var(--brand)}
 .coach-cfg .full{grid-column:1/-1}
 .coach-cfg textarea{resize:vertical;min-height:72px}
-.chat{display:flex;flex-direction:column;gap:10px;padding:16px;max-height:440px;overflow:auto}
-.msg{padding:11px 14px;border-radius:12px;font-size:13.5px;max-width:88%;white-space:pre-wrap;line-height:1.65}
-.msg.u{background:var(--brand);color:#fff;align-self:flex-end;border-bottom-right-radius:3px}
-.msg.a{background:var(--panel);border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:3px}
-.msg .who{font-size:10.5px;font-weight:700;opacity:.65;margin-bottom:4px}
+/* 对话区：放大为更舒适的大对话框 */
+.chat{display:flex;flex-direction:column;gap:14px;padding:18px 16px;max-height:600px;overflow:auto}
+.msg{display:flex;gap:10px;align-items:flex-start;max-width:92%;white-space:pre-wrap;line-height:1.7}
+.msg.u{flex-direction:row-reverse;align-self:flex-end}
+.msg.a{align-self:flex-start}
+.msg .av{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:16px;background:var(--brand-soft);border:1px solid var(--line)}
+.msg.u .av{background:var(--brand);border-color:var(--brand)}
+.msg .bubble{display:flex;flex-direction:column;min-width:0}
+.msg .who{font-size:11px;font-weight:700;opacity:.6;margin-bottom:4px}
+.msg.u .who{text-align:right}
+.msg .body{padding:13px 16px;border-radius:16px;font-size:15px;line-height:1.72;
+  max-width:600px;white-space:pre-wrap;word-break:break-word;overflow-wrap:break-word}
+.msg.u .body{background:linear-gradient(160deg,var(--brand),var(--brand-ink));color:#fff;border-bottom-right-radius:4px;
+  box-shadow:0 4px 14px rgba(47,109,246,.18)}
+.msg.a .body{background:var(--ai-bg);border:1px solid var(--ai-border);color:var(--ink);border-bottom-left-radius:4px}
 .coach-input{display:flex;gap:8px;padding:14px 16px;border-top:1px solid var(--line);align-items:flex-end}
-.coach-input textarea{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;
-  font-size:13.5px;resize:vertical;min-height:44px;background:var(--panel);color:var(--ink);outline:none}
+.coach-input textarea{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;
+  font-size:15px;resize:vertical;min-height:56px;background:var(--panel);color:var(--ink);outline:none}
 .coach-input textarea:focus{border-color:var(--brand)}
+
+/* 语音实时中间字预览 */
+.stt-live{font-size:12.5px;color:var(--brand-ink);background:var(--brand-soft);border:1px dashed var(--brand);
+  border-radius:9px;padding:8px 12px;margin:10px 16px 0;display:none;min-height:18px;line-height:1.6;word-break:break-word}
+.stt-live.show{display:block;animation:liveBlink 1.2s ease-in-out infinite}
+@keyframes liveBlink{0%,100%{border-color:var(--brand)}50%{border-color:var(--brand-ink)}}
 .corsdetails{margin:0 16px 16px;font-size:12px;color:var(--muted)}
 .corsdetails summary{cursor:pointer;font-weight:600;color:var(--brand-ink)}
 .corsdetails pre{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px;overflow:auto;
@@ -226,10 +245,14 @@ textarea.exp{width:100%;height:240px;font-family:ui-monospace,SFMono-Regular,Men
 .tchat{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
 .tchat-head{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:var(--brand-ink);margin-bottom:8px}
 .tchat-head .tchat-meta{font-size:11px;font-weight:500;color:var(--muted)}
-.tchat-box{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;margin-bottom:8px}
-.tchat-box .msg{font-size:12.8px;max-width:92%}
-.tchat-input{flex:1;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-family:inherit;
-  font-size:13px;background:var(--panel);color:var(--ink);resize:vertical;min-height:40px;outline:none}
+.tchat-live{font-size:12px;color:var(--brand-ink);background:var(--brand-soft);border:1px dashed var(--brand);
+  border-radius:8px;padding:6px 10px;margin-bottom:8px;display:none;line-height:1.6;word-break:break-word}
+.tchat-live.show{display:block;animation:liveBlink 1.2s ease-in-out infinite}
+.tchat-box{display:flex;flex-direction:column;gap:12px;max-height:460px;overflow:auto;margin-bottom:8px}
+.tchat-box .msg{font-size:14.5px;max-width:94%}
+.tchat-box .msg .body{max-width:560px;padding:12px 15px}
+.tchat-input{flex:1;width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-family:inherit;
+  font-size:14.5px;background:var(--panel);color:var(--ink);resize:vertical;min-height:46px;outline:none}
 .tchat-input:focus{border-color:var(--brand)}
 .tchat-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 /* 主题内笔记区 */
@@ -254,6 +277,17 @@ textarea.exp{width:100%;height:240px;font-family:ui-monospace,SFMono-Regular,Men
 .cfg-form input:focus,.cfg-form select:focus,.cfg-form textarea:focus{border-color:var(--brand)}
 .cfg-form .full{grid-column:1/-1}
 .cfg-form textarea{resize:vertical;min-height:78px}
+.cfg-check{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--fg);line-height:1.5;margin-top:2px}
+.cfg-check input{margin-top:2px;flex:0 0 auto;width:15px;height:15px;accent-color:var(--brand)}
+/* 语音识别引擎设置 */
+.cfg-stt{margin-top:6px;border:1px dashed var(--line);border-radius:12px;padding:12px 14px;background:var(--bg)}
+.cfg-stt .stt-title{font-size:13px;font-weight:700;color:var(--brand-ink);margin-bottom:8px}
+.cfg-stt .stt-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.cfg-stt .stt-row label{font-size:12px;color:var(--muted);font-weight:600;flex:0 0 130px}
+.cfg-stt .stt-row select,.cfg-stt .stt-row input{flex:1;width:100%;border:1px solid var(--line);background:var(--panel);
+  color:var(--ink);border-radius:9px;padding:8px 10px;font-size:13px;font-family:inherit;outline:none}
+.cfg-stt .stt-row select:focus,.cfg-stt .stt-row input:focus{border-color:var(--brand)}
+.cfg-stt .stt-tip{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:2px}
 .coach-cfg-summary{padding:0 16px;margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .cfg-summary{flex:1;min-width:220px;font-size:12.5px;color:var(--muted);background:var(--brand-soft);
   border:1px solid var(--brand);border-radius:10px;padding:10px 12px;line-height:1.6;word-break:break-word}

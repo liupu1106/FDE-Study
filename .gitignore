@@ -7,3 +7,6 @@ fde-study-progress.json
 Thumbs.db
 *.swp
 .ssh_deploy/
+
+# IDE (PyCharm/CLion 等)
+.idea/

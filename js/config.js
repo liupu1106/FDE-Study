@@ -1,7 +1,7 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091122';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091124';
 
 const KEY = 'fde-llm-cfg-v1';
 const DEFAULT_VENDOR = 'deepseek';
@@ -15,7 +15,11 @@ function defaults() {
     base: v.base,
     model: v.model,
     key: '',
-    sys: COACH_SYS
+    sys: COACH_SYS,
+    sttProvider: 'browser',   // 'browser'（免费，中/英切换+实时中间字）| 'whisper'（真·中英混合，需 OpenAI 兼容 Key）
+    sttLang: 'zh-CN',         // 浏览器模式下的识别语言
+    sttModel: 'whisper-1',    // Whisper 模型名
+    sttBase: ''               // Whisper 专用 Base（留空则沿用上方 Base URL）
   };
 }
 
@@ -58,5 +62,30 @@ export function callParams() {
     base: (c.base || '').trim().replace(/\/$/, ''),
     model: (c.model || '').trim(),
     sys: (c.sys || '').trim() || COACH_SYS
+  };
+}
+
+// ===== 语音识别自动纠错开关 =====
+// 默认开启；需用户在「⚙️ 模型设置」配好模型才真正生效（见 voice.startSTT）。
+const STT_KEY = 'fde-stt-correct-v1';
+let sttCorrect = loadStt();
+function loadStt() {
+  try { const v = localStorage.getItem(STT_KEY); return v === null ? true : v !== '0'; }
+  catch (e) { return true; }
+}
+export function getSttCorrect() { return sttCorrect; }
+export function setSttCorrect(v) {
+  sttCorrect = !!v;
+  try { localStorage.setItem(STT_KEY, sttCorrect ? '1' : '0'); } catch (e) {}
+  return sttCorrect;
+}
+
+// ===== 语音识别引擎配置 =====
+export function getSttCfg() {
+  return {
+    provider: cfg.sttProvider || 'browser',
+    lang: cfg.sttLang || 'zh-CN',
+    model: cfg.sttModel || 'whisper-1',
+    base: cfg.sttBase || ''
   };
 }

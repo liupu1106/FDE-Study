@@ -1,6 +1,6 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091122';
-import { DOMAINS, STATUS } from './data.js?v=2026091122';
+import { $ } from './dom.js?v=2026091124';
+import { DOMAINS, STATUS } from './data.js?v=2026091124';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -219,6 +219,90 @@ export function exportSummary() {
   const name = summaryFilename();
   triggerDownload(name, md, 'text/markdown');
   return { name, text: md };
+}
+
+/* ---------- 在线教练对话转录（独立存储，便于「导出对话」） ---------- */
+const CKEY = 'fde-study-coach-v1';
+let coachLog = loadCoach();
+function loadCoach() { try { return JSON.parse(localStorage.getItem(CKEY)) || []; } catch (e) { return []; } }
+export function getCoachLog() { return coachLog; }
+export function appendCoach(role, text) {
+  coachLog.push({ t: new Date().toISOString(), role, x: text });
+  try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
+}
+export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} }
+
+/* ---------- 对话导出：带样式 HTML / 不带样式纯文本 MD ---------- */
+function chatFilename(ext) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `fde-study-chat-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.${ext}`;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+// 汇总所有对话段落：在线教练 + 各主题苏格拉底对话（来自 learnings.logs）
+function allChatSections() {
+  const secs = [];
+  if (coachLog.length) secs.push({ title: '在线教练对话', logs: coachLog });
+  DOMAINS.forEach(d => d.topics.forEach(t => {
+    const L = learnings[t.id];
+    if (L && L.logs && L.logs.length) secs.push({ title: `${t.id} ${t.name}`, logs: L.logs });
+  }));
+  return secs;
+}
+
+// 带样式 HTML（自包含，内联 CSS，可直接打开/打印）
+export function exportChatHTML() {
+  const secs = allChatSections();
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const dateStr = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  let h = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>FDE 学习对话记录</title><style>'
+    + 'body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f7fb;color:#1f2733;max-width:820px;margin:0 auto;padding:28px 18px 60px;line-height:1.7}'
+    + 'h1{font-size:24px;margin:0 0 4px}.meta{color:#6b7686;font-size:13px;margin:0 0 22px}'
+    + 'section{margin:22px 0;background:#fff;border:1px solid #e6eaf0;border-radius:14px;padding:16px 18px;box-shadow:0 6px 24px rgba(31,39,51,.06)}'
+    + 'h2{font-size:16px;margin:0 0 12px;color:#1d4ed8}'
+    + '.msg{display:flex;gap:10px;align-items:flex-start;margin:10px 0}'
+    + '.msg.u{flex-direction:row-reverse}.av{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;background:#eaf1ff;border:1px solid #cfe0ff}'
+    + '.msg.u .av{background:#2f6df6;border-color:#2f6df6}.bubble{max-width:600px}.who{font-size:11px;font-weight:700;opacity:.6;margin-bottom:3px}'
+    + '.body{padding:12px 15px;border-radius:14px;font-size:14.5px;white-space:pre-wrap;word-break:break-word}'
+    + '.msg.u .body{background:linear-gradient(160deg,#2f6df6,#1d4ed8);color:#fff;border-bottom-right-radius:4px}'
+    + '.msg.a .body{background:#f3f0ff;border:1px solid #ddd6fe;color:#1f2733;border-bottom-left-radius:4px}'
+    + '.empty{color:#6b7686;background:#fff;border:1px dashed #e6eaf0;border-radius:12px;padding:16px}'
+    + '@media(prefers-color-scheme:dark){body{background:#0f1420;color:#e8edf6}h2{color:#93b4ff}section{background:#171e2c;border-color:#26303f}.msg.a .body{background:#1e1830;border-color:#3a2f5e;color:#e8edf6}.av{background:#1a2436;border-color:#2a3650}.msg.u .av{background:#5b8bff;border-color:#5b8bff}}'
+    + '</style></head><body>';
+  h += `<h1>FDE 学习对话记录</h1><p class="meta">由 FDE-Study 平台「导出对话」生成 · ${dateStr} · 你与 FDE 教练的苏格拉底式对话存档</p>`;
+  if (!secs.length) h += '<p class="empty">暂无对话记录。在「在线教练」或任意主题的「💬 AI 对话」里和教练聊过，即可导出。</p>';
+  secs.forEach(s => {
+    h += `<section><h2>${esc(s.title)}</h2>`;
+    s.logs.forEach(m => {
+      const cls = m.role === 'u' ? 'u' : 'a';
+      const who = m.role === 'u' ? '🧑 我' : '🤖 FDE 教练';
+      h += `<div class="msg ${cls}"><span class="av">${m.role === 'u' ? '🧑' : '🤖'}</span><div class="bubble"><div class="who">${who}</div><div class="body">${esc(m.x)}</div></div></div>`;
+    });
+    h += '</section>';
+  });
+  h += '</body></html>';
+  const name = chatFilename('html');
+  triggerDownload(name, h, 'text/html');
+  return { name, text: h };
+}
+
+// 不带样式纯文本（Markdown）：你 / 教练 用 **我：** / **教练：** 明确区分
+export function exportChatMD() {
+  const secs = allChatSections();
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const dateStr = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  let m = `# FDE 学习对话记录 · ${dateStr}\n\n`;
+  if (!secs.length) m += `（暂无对话记录）\n`;
+  secs.forEach(s => {
+    m += `## ${s.title}\n\n`;
+    s.logs.forEach(l => { m += `- **${l.role === 'u' ? '我' : '教练'}：** ${l.x.replace(/\n+/g, ' ')}\n`; });
+    m += '\n';
+  });
+  const name = chatFilename('md');
+  triggerDownload(name, m, 'text/markdown');
+  return { name, text: m };
 }
 
 /* ---------- 主题（明暗） ---------- */

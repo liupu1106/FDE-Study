@@ -1,12 +1,12 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { DOMAINS, STATUS } from './data.js?v=2026091122';
-import { toast } from './ui.js?v=2026091122';
-import { startSTT } from './voice.js?v=2026091122';
-import { progress, save } from './store.js?v=2026091122';
-import { renderStats } from './render.js?v=2026091122';
-import { callParams, isReady } from './config.js?v=2026091122';
-import { $, $$ } from './dom.js?v=2026091122';
+import { DOMAINS, STATUS } from './data.js?v=2026091124';
+import { toast } from './ui.js?v=2026091124';
+import { startSTT } from './voice.js?v=2026091124';
+import { progress, save, appendCoach } from './store.js?v=2026091124';
+import { renderStats } from './render.js?v=2026091124';
+import { callParams, isReady } from './config.js?v=2026091124';
+import { $, $$ } from './dom.js?v=2026091124';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -85,13 +85,10 @@ function populateCpTopic() {
 function pushMsg(role, text) {
   const el = document.createElement('div');
   el.className = 'msg ' + (role === 'u' ? 'u' : 'a');
-  const who = document.createElement('div');
-  who.className = 'who';
-  who.textContent = role === 'u' ? '你' : 'FDE 教练';
-  const body = document.createElement('div');
+  el.innerHTML = `<span class="av">${role === 'u' ? '🧑' : '🤖'}</span>`
+    + `<div class="bubble"><div class="who">${role === 'u' ? '我' : 'FDE 教练'}</div><div class="body"></div></div>`;
+  const body = el.querySelector('.body');
   body.textContent = text;
-  el.appendChild(who);
-  el.appendChild(body);
   $('#chat').appendChild(el);
   $('#chat').scrollTop = $('#chat').scrollHeight;
   return body;
@@ -103,6 +100,7 @@ async function coachSend() {
   if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
   if (!text) return;
   pushMsg('u', text);
+  appendCoach('u', text);
   $('#coachText').value = '';
   const msgs = chatHistory.slice();
   msgs.push({ role: 'user', content: text });
@@ -112,6 +110,7 @@ async function coachSend() {
   try {
     const acc = await callLLMStream({ ...c, msgs, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
     chatHistory = msgs.concat([{ role: 'assistant', content: acc }]);
+    appendCoach('a', acc);
   } catch (e) {
     aBody.textContent = errMsg(e);
   } finally {
@@ -135,7 +134,7 @@ export function initCoach() {
       const ta = $('#coachText');
       ta.value = (ta.value ? ta.value + ' ' : '') + t;
       ta.focus();
-    }, $('#coachMic'));
+    }, $('#coachMic'), callLLMStream, { liveEl: $('#coachLive') });
   });
   // 边聊边记录进度：写进与八域地图同一份 progress
   $('#cpSave').addEventListener('click', () => {

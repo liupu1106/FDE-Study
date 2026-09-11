@@ -1,11 +1,12 @@
 // ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
-import { DOMAINS } from './data.js?v=2026091122';
-import { progress, save } from './store.js?v=2026091122';
-import { renderDomains, markStatus } from './render.js?v=2026091122';
-import { tts, startSTT } from './voice.js?v=2026091122';
-import { mountTestChat } from './studychat.js?v=2026091122';
-import { toast } from './ui.js?v=2026091122';
-import { $, $$ } from './dom.js?v=2026091122';
+import { DOMAINS } from './data.js?v=2026091124';
+import { progress, save } from './store.js?v=2026091124';
+import { renderDomains, markStatus } from './render.js?v=2026091124';
+import { tts, startSTT } from './voice.js?v=2026091124';
+import { mountTestChat } from './studychat.js?v=2026091124';
+import { callLLMStream } from './coach.js?v=2026091124';
+import { toast } from './ui.js?v=2026091124';
+import { $, $$ } from './dom.js?v=2026091124';
 
 let testDomain = null;
 let testQueue = [];
@@ -79,6 +80,6 @@ export function initSelfTest() {
     startSTT(text => {
       $('#testHint').textContent = '🎤 你的语音作答：「' + text + '」\n（自评时参考这段话：能流畅讲清=我会了；卡壳=还不太会；开不了口=完全不会）';
       $('#testHint').className = 'test-hint show';
-    }, $('#testMic'));
+    }, $('#testMic'), callLLMStream, { liveEl: $('#testLive') });
   });
 }

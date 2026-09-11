@@ -1,13 +1,13 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091122';
-import { callLLMStream, errMsg } from './coach.js?v=2026091122';
-import { callParams, isReady } from './config.js?v=2026091122';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091122';
-import { startSTT } from './voice.js?v=2026091122';
-import { toast } from './ui.js?v=2026091122';
-import { $, $$ } from './dom.js?v=2026091122';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091124';
+import { callLLMStream, errMsg } from './coach.js?v=2026091124';
+import { callParams, isReady } from './config.js?v=2026091124';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091124';
+import { startSTT } from './voice.js?v=2026091124';
+import { toast } from './ui.js?v=2026091124';
+import { $, $$ } from './dom.js?v=2026091124';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -56,6 +56,7 @@ function buildChat(tid, question, mountEl) {
   head.innerHTML = '<span>💬 苏格拉底对话 · ' + tid + (question ? '</span><span class="tchat-meta">针对该题</span>' : '</span><span class="tchat-meta">直连你的模型（全局配置）</span>');
 
   const box = document.createElement('div'); box.className = 'tchat-box';
+  const live = document.createElement('div'); live.className = 'tchat-live';  // 语音实时中间字预览
   const input = document.createElement('textarea'); input.className = 'tchat-input'; input.placeholder = '就这个主题提问，或说「帮我过一遍这个知识点」…';
   const bar = document.createElement('div'); bar.className = 'tchat-bar';
   const mic = document.createElement('button'); mic.className = 'mic'; mic.title = '语音输入（点我说话）'; mic.setAttribute('aria-label', '语音输入');
@@ -71,7 +72,7 @@ function buildChat(tid, question, mountEl) {
   const noteSave = document.createElement('button'); noteSave.className = 'btn primary'; noteSave.textContent = '保存笔记';
   noteWrap.append(noteTa, noteSave);
 
-  mountEl.append(head, box, input, bar, noteWrap);
+  mountEl.append(head, live, box, input, bar, noteWrap);
 
   // 载入已有对话（logs 即历史转录）
   const L = getLearning(tid);
@@ -95,7 +96,7 @@ function buildChat(tid, question, mountEl) {
   send.addEventListener('click', doSend);
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
   stop.addEventListener('click', () => { if (ctrls[tid]) ctrls[tid].abort(); });
-  mic.addEventListener('click', () => startSTT(t => { input.value = (input.value ? input.value + ' ' : '') + t; input.focus(); }, mic));
+  mic.addEventListener('click', () => startSTT(t => { input.value = (input.value ? input.value + ' ' : '') + t; input.focus(); }, mic, callLLMStream, { liveEl: live }));
   sum.addEventListener('click', () => {
     const c = cfg();
     if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
@@ -118,9 +119,10 @@ function buildChat(tid, question, mountEl) {
 function addBubble(box, role, text) {
   const el = document.createElement('div');
   el.className = 'msg ' + (role === 'u' ? 'u' : 'a');
-  const who = document.createElement('div'); who.className = 'who'; who.textContent = role === 'u' ? '我' : '教练';
-  const body = document.createElement('div'); body.textContent = text;
-  el.append(who, body);
+  el.innerHTML = `<span class="av">${role === 'u' ? '🧑' : '🤖'}</span>`
+    + `<div class="bubble"><div class="who">${role === 'u' ? '我' : '教练'}</div><div class="body"></div></div>`;
+  const body = el.querySelector('.body');
+  body.textContent = text;
   box.appendChild(el); box.scrollTop = box.scrollHeight;
   return body;
 }

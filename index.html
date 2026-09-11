@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091122">
+<link rel="stylesheet" href="css/styles.css?v=2026091124">
 </head>
 <body>
 <header class="top">
@@ -13,6 +13,8 @@
     <div class="spacer"></div>
     <button class="btn" id="settingsBtn" title="全局模型配置（自学 / 自测 / 在线教练 共用）">⚙️ 模型设置</button>
     <button class="btn primary" id="exportSummaryBtn">导出学习总结</button>
+    <button class="btn" id="exportChatHtmlBtn">对话·样式HTML</button>
+    <button class="btn" id="exportChatMdBtn">对话·纯文本</button>
     <button class="btn" id="exportJsonBtn">进度JSON</button>
     <button class="btn" id="importBtn">导入</button>
     <input type="file" id="importFile" accept="application/json" hidden>
@@ -102,6 +104,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
           </button>
         </div>
+        <div class="stt-live" id="testLive"></div>
         <div class="tchat" id="testChat" style="display:none"></div>
         <div class="test-hint" id="testHint"></div>
       </div>
@@ -209,6 +212,7 @@
         <button class="btn primary" id="coachSend">发送</button>
         <button class="btn" id="coachStop" style="display:none">停止</button>
       </div>
+      <div class="stt-live" id="coachLive"></div>
       <details class="corsdetails">
         <summary>遇到 CORS / Failed to fetch？点开看本地代理方案（免费、仅本机）</summary>
         <p>多数厂商 API 出于防盗刷不允许任意网页跨域。复制下面脚本存为 <code>cors_proxy.py</code>，在本机起一个带 CORS 头、只转发你指定厂商的反向代理，再把 Base URL 填 <code>http://localhost:8787</code> 即可。</p>
@@ -272,6 +276,25 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
       <div class="full"><label>Base URL（兼容 /v1，或 Anthropic /v1）</label><input id="cfgBase" placeholder="https://api.openai.com/v1"></div>
       <div class="full"><label>API Key（仅本机）</label><input id="cfgKey" type="password" placeholder="sk-..."></div>
       <div class="full"><label>系统提示（苏格拉底教练协议，可改）</label><textarea id="cfgSys"></textarea></div>
+      <div class="full cfg-check"><label><input type="checkbox" id="cfgSttCorrect"> 语音识别自动纠错（需已配置模型；修同音错别字与标点，专业术语原样保留）</label></div>
+      <div class="full cfg-stt">
+        <div class="stt-title">🎤 语音识别引擎（STT）</div>
+        <div class="stt-row"><label>识别引擎</label>
+          <select id="cfgSttProvider">
+            <option value="browser">浏览器内置（免费 · 中/英切换 · 实时中间字）</option>
+            <option value="whisper">Whisper API（真·中英混合 · 需 OpenAI 兼容 Key）</option>
+          </select>
+        </div>
+        <div class="stt-row" id="sttLangRow"><label>识别语言</label>
+          <select id="cfgSttLang">
+            <option value="zh-CN">中文（zh-CN）</option>
+            <option value="en-US">英文（en-US）</option>
+          </select>
+        </div>
+        <div class="stt-row" id="sttBaseRow" style="display:none"><label>Whisper Base URL（留空则沿用上方 Base）</label><input id="cfgSttBase" placeholder="https://api.openai.com/v1"></div>
+        <div class="stt-row" id="sttModelRow" style="display:none"><label>Whisper 模型名</label><input id="cfgSttModel" placeholder="whisper-1"></div>
+        <div class="stt-tip" id="sttTip"></div>
+      </div>
     </div>
     <p class="cfg-tip warn">⚠️ 多数厂商 API 不允许浏览器跨域，遇 CORS 请用本页底部「本地代理」方案，把 Base URL 改为 <code>http://localhost:8787</code>。调用产生的费用与风险由你自担。</p>
     <div class="row">
@@ -283,6 +306,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091122"></script>
+<script type="module" src="js/app.js?v=2026091124"></script>
 </body>
 </html>
