@@ -1,0 +1,84 @@
+// ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
+import { DOMAINS } from './data.js?v=2026091122';
+import { progress, save } from './store.js?v=2026091122';
+import { renderDomains, markStatus } from './render.js?v=2026091122';
+import { tts, startSTT } from './voice.js?v=2026091122';
+import { mountTestChat } from './studychat.js?v=2026091122';
+import { toast } from './ui.js?v=2026091122';
+import { $, $$ } from './dom.js?v=2026091122';
+
+let testDomain = null;
+let testQueue = [];
+let testIdx = 0;
+
+// 渲染自测域按钮（点选即开始）
+export function renderTestDomains() {
+  const wrap = $('#testDomains');
+  wrap.innerHTML = '';
+  DOMAINS.forEach(d => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = `${d.id} ${d.name.slice(0, 5)}…`;
+    b.addEventListener('click', () => startTest(d));
+    wrap.appendChild(b);
+  });
+}
+
+function startTest(d) {
+  testDomain = d;
+  testQueue = [];
+  d.topics.forEach(t => t.q.forEach((q, i) => testQueue.push({ tid: t.id, name: t.name, q })));
+  testQueue = testQueue.sort(() => Math.random() - 0.5);
+  testIdx = 0;
+  showTestQ();
+  $$('#testDomains .btn').forEach(b => b.style.outline = '');
+}
+
+function showTestQ() {
+  if (testIdx >= testQueue.length) {
+    $('#testQ').textContent = '🎉 本域自测题已轮完。换域或重测可再来一遍。';
+    $('#testOpts').style.display = 'none';
+    $('#testHint').className = 'test-hint';
+    return;
+  }
+  const it = testQueue[testIdx];
+  $('#testQ').innerHTML = `【${it.tid}】${it.q}`;
+  $('#testProg').textContent = `进度 ${testIdx + 1}/${testQueue.length} · 当前主题：${it.name}`;
+  $('#testOpts').style.display = 'flex';
+  $('#testHint').className = 'test-hint';
+}
+
+// 绑定自测区交互（在 app 初始化时调用一次）
+export function initSelfTest() {
+  $('#testOpts').addEventListener('click', e => {
+    if (e.target.id === 'testNext') { testIdx++; showTestQ(); return; }
+    if (e.target.id === 'testChatBtn') {
+      const it = testQueue[testIdx];
+      if (it) { mountTestChat(it.tid, it.q, $('#testChat')); toast('已打开「' + it.tid + '」的苏格拉底对话'); }
+      return;
+    }
+    if (!e.target.dataset.r) return;
+    const r = e.target.dataset.r;
+    const it = testQueue[testIdx];
+    markStatus(it.tid, r);
+    const hint = {
+      ok: '✅ 好。给客户讲一遍这个点是下一关——能讲清楚才算真会。',
+      mid: '🤔 还不太会？点「💬 深聊这道题」和教练过一遍，或回到该主题详情查说明。',
+      todo: '❌ 完全不会就对了——这正是该补的。点「💬 深聊这道题」让教练用追问带你搞懂。'
+    }[r];
+    $('#testHint').textContent = hint;
+    $('#testHint').className = 'test-hint show';
+  });
+
+  $('#testRead').addEventListener('click', () => {
+    const it = testQueue[testIdx];
+    if (it) tts(`自测题：${it.q}`);
+  });
+
+  $('#testMic').addEventListener('click', () => {
+    startSTT(text => {
+      $('#testHint').textContent = '🎤 你的语音作答：「' + text + '」\n（自评时参考这段话：能流畅讲清=我会了；卡壳=还不太会；开不了口=完全不会）';
+      $('#testHint').className = 'test-hint show';
+    }, $('#testMic'));
+  });
+}

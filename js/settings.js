@@ -1,0 +1,108 @@
+// ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
+// 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
+import { VENDORS, MODELS } from './data.js?v=2026091122';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg } from './config.js?v=2026091122';
+import { toast } from './ui.js?v=2026091122';
+import { $ } from './dom.js?v=2026091122';
+
+function fillVendors() {
+  const sel = $('#cfgVendor');
+  sel.innerHTML = '';
+  Object.entries(VENDORS).forEach(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = v.label;
+    sel.appendChild(o);
+  });
+}
+
+function fillModels(vendor, keepModel) {
+  const sel = $('#cfgModel');
+  sel.innerHTML = '';
+  (MODELS[vendor] || []).forEach(m => {
+    const o = document.createElement('option');
+    o.value = m; o.textContent = m;
+    sel.appendChild(o);
+  });
+  const oc = document.createElement('option');
+  oc.value = '__custom__'; oc.textContent = '✏️ 自定义模型…';
+  sel.appendChild(oc);
+  if (keepModel !== undefined) applyModelValue(keepModel);
+}
+
+function applyModelValue(model) {
+  const sel = $('#cfgModel'), custom = $('#cfgModelCustom');
+  const opts = Array.from(sel.options).map(o => o.value);
+  if (model && opts.includes(model)) { sel.value = model; custom.style.display = 'none'; }
+  else { sel.value = '__custom__'; custom.value = model || ''; custom.style.display = 'block'; }
+}
+
+// 把 config 的值同步进表单
+function syncForm() {
+  const c = getCfg();
+  $('#cfgVendor').value = c.vendor;
+  fillModels(c.vendor, c.model);
+  $('#cfgBase').value = c.base || '';
+  $('#cfgKey').value = c.key || '';
+  $('#cfgSys').value = c.sys || '';
+}
+
+// 顶部按钮状态：已配置(Key/Base/Model 齐)显示绿点，否则提示未配置
+function updateBadge() {
+  const b = $('#settingsBtn');
+  if (!b) return;
+  const ready = isReady();
+  b.classList.toggle('ready', ready);
+  b.title = ready ? '全局模型配置（已配置）' : '全局模型配置（尚未填 Key / Base / Model）';
+  const sum = $('#cfgSummary');
+  if (sum) {
+    const c = getCfg();
+    sum.textContent = ready
+      ? `当前：${c.vendor} · ${c.model} · ${c.base}（Key 已填，仅存本机）`
+      : '尚未配置模型。点「⚙️ 模型设置」填 Key / Base / Model，自学模式对话、自测深聊、在线教练都会用它。';
+  }
+}
+
+export function openSettings() { syncForm(); $('#cfgOverlay').classList.add('show'); }
+export function closeSettings() { $('#cfgOverlay').classList.remove('show'); }
+
+function saveForm() {
+  const sel = $('#cfgModel');
+  const model = sel.value === '__custom__' ? $('#cfgModelCustom').value.trim() : sel.value.trim();
+  setCfg({
+    vendor: $('#cfgVendor').value,
+    base: $('#cfgBase').value.trim(),
+    key: $('#cfgKey').value.trim(),
+    model,
+    sys: $('#cfgSys').value.trim()
+  });
+  // 厂商切换后 style/ver 也要跟着走（用户可能手改了 vendor 但没触发 change）
+  const p = vendorPreset($('#cfgVendor').value);
+  if (p) setCfg({ style: p.style, ver: p.ver });
+  updateBadge();
+  toast('已保存全局模型配置（自学 / 自测 / 教练 共用）');
+  closeSettings();
+}
+
+export function initSettings() {
+  fillVendors();
+  syncForm();
+  updateBadge();
+
+  $('#cfgVendor').addEventListener('change', () => {
+    const v = $('#cfgVendor').value;
+    const p = vendorPreset(v);
+    if (p) setCfg(p);          // 切厂商 → 自动带出该厂商的 base / 默认模型 / 协议
+    syncForm();
+  });
+  $('#cfgModel').addEventListener('change', () => {
+    $('#cfgModelCustom').style.display = $('#cfgModel').value === '__custom__' ? 'block' : 'none';
+  });
+  $('#cfgSave').addEventListener('click', saveForm);
+  $('#cfgClose').addEventListener('click', closeSettings);
+  $('#cfgReset').addEventListener('click', () => { resetCfg(); syncForm(); updateBadge(); toast('已恢复默认配置'); });
+  $('#cfgOverlay').addEventListener('click', e => { if (e.target.id === 'cfgOverlay') closeSettings(); });
+
+  $('#settingsBtn').addEventListener('click', openSettings);
+  const co = $('#coachOpenCfg');
+  if (co) co.addEventListener('click', openSettings);
+}

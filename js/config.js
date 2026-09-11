@@ -1,0 +1,62 @@
+// ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
+// 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
+// 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
+import { VENDORS, COACH_SYS } from './data.js?v=2026091122';
+
+const KEY = 'fde-llm-cfg-v1';
+const DEFAULT_VENDOR = 'deepseek';
+
+function defaults() {
+  const v = VENDORS[DEFAULT_VENDOR];
+  return {
+    vendor: DEFAULT_VENDOR,
+    style: v.style,
+    ver: v.ver || '',
+    base: v.base,
+    model: v.model,
+    key: '',
+    sys: COACH_SYS
+  };
+}
+
+let cfg = load();
+function load() {
+  try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {}); }
+  catch (e) { return defaults(); }
+}
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+// 读配置（返回副本，避免外部直接改内部状态）
+export function getCfg() { return Object.assign({}, cfg); }
+
+// 增量更新并持久化
+export function setCfg(patch) {
+  cfg = Object.assign(cfg, patch || {});
+  persist();
+  return getCfg();
+}
+
+export function resetCfg() { cfg = defaults(); persist(); return getCfg(); }
+
+// 是否具备调用条件（Key / Base / Model 齐全）
+export function isReady() { return !!(cfg.key && cfg.base && cfg.model); }
+
+// 切换厂商时该厂商的预设（base / 默认模型 / 协议风格 / anthropic 版本号）
+export function vendorPreset(v) {
+  const p = VENDORS[v];
+  if (!p) return null;
+  return { vendor: v, style: p.style, ver: p.ver || '', base: p.base, model: p.model };
+}
+
+// 供调用方直接使用：已解析好的调用参数（model 已处理、base 去尾斜杠）
+export function callParams() {
+  const c = getCfg();
+  return {
+    style: c.style,
+    ver: c.ver,
+    key: (c.key || '').trim(),
+    base: (c.base || '').trim().replace(/\/$/, ''),
+    model: (c.model || '').trim(),
+    sys: (c.sys || '').trim() || COACH_SYS
+  };
+}
