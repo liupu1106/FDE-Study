@@ -1,0 +1,136 @@
+# FDE-Study 项目交接文档（Handover）
+
+> 最后更新：2026-09-12 · 版本 `?v=2026091211` · 最新 commit `64ae6b6`
+> 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
+
+---
+
+## 1. 这是什么
+
+**FDE-Study** 是一个交互式 FDE（前沿部署工程师）能力陪学平台，面向「想用 AI 降本的中小企业主 / 想搞懂 AI 落地的人」。
+
+两条主线：
+- **自学模式**：八域能力地图 + 自测题 + 苏格拉底式主题对话（接大模型）。
+- **在线教练模式**：实时 AI 对话，可语音输入（中英文）、自动语义纠错。
+
+核心卖点（已落地）：语音对话陪学、自动语义纠错、自动续学（接上上次进度）、**本地服务器磁盘级持久化**（关/重启服务器、关机重启电脑都不丢进度）。
+
+---
+
+## 2. 线上入口（唯一）
+
+| 环境 | 地址 | 状态 |
+|---|---|---|
+| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091211` |
+| 旧版 v1–v5 | fde-study-v{1..5}.app.workbuddy.host | ❌ 已全线下线（404） |
+
+> ⚠️ **只保留 v6**。部署必须用「原地更新」保持该链接不变——用户进度存在该 origin 的 `localStorage`，链接一变进度就丢。
+> 已发布应用管理：WorkBuddy 左侧「设置 → 数据管理 → 应用」中管理 `fde-study-v6`。
+
+---
+
+## 3. 本地运行
+
+```bash
+cd FDE-Study
+node server.js            # 默认端口 4173
+# 或指定端口：node server.js 8080
+# 浏览器打开：http://localhost:4173/
+```
+
+- `server.js` 是**零依赖**纯 Node 标准库实现（`node server.js` 即可，不用 `npm install`）。
+- 它做两件事：① 托管静态文件；② 提供 `GET/POST /api/state` 把进度原子写入磁盘 `data/state.json`。
+- 安全护栏：禁止静态访问 `.git` / `.ssh_deploy` / `data`，防目录穿越（已实测编码穿越返回 403/404）。
+- 直接双击 `index.html`（file://）也能跑，只是会自动退回 `localStorage`（没有本地服务器的磁盘持久化）。
+
+---
+
+## 4. 目录结构
+
+```
+FDE-Study/
+├── index.html                 # 入口，所有 js 以 ?v= 带版本号引入
+├── server.js                  # 零依赖本地服务器（CommonJS）
+├── css/styles.css             # 全部样式（含护眼字体、整宽对话框气泡）
+├── js/                        # ES Modules（15 个）
+│   ├── app.js                 # 入口装配：异步 boot() 先探测后端再渲染
+│   ├── config.js              # 全局大模型配置（自学/自测/教练三场景共用）
+│   ├── store.js               # 进度/笔记/主题/会话状态 持久化
+│   ├── persist-backend.js     # 双轨后端探测（有本地服务器→落盘，否则 localStorage）
+│   ├── correct.js             # 本地术语纠错词典（零延迟：FDE→爱迪、MCP→美c…）
+│   ├── voice.js               # 语音识别分发（浏览器/Whisper）+ 两阶段纠错
+│   ├── coach.js               # 在线教练对话（callLLMStream 在此定义）
+│   ├── studychat.js           # 主题苏格拉底对话
+│   ├── selftest.js            # 自测区（含自测位置持久化）
+│   ├── render.js / ui.js / dom.js / data.js / diagrams.js / settings.js
+├── data/                      # 运行时状态 state.json（已 gitignore，不入库）
+├── sessions/ progress/        # 模板与 tracker
+├── CLAUDE.md                  # 八域 FDE 体系原始定义（生成平台依据）
+└── README.md / 认证体系对比-Anthropic与腾讯云.md
+```
+
+**关键模块职责速查**
+- `app.js::boot()`：先 `detectBackend()` → `hydrate` 配置与 store → 再渲染。改初始化逻辑从这里入手。
+- `persist-backend.js`：所有「落盘」的唯一通道。每次操作 `PB.pushState()`（防抖）全量快照。
+- `correct.js::localCorrect()`：12/12 单测通过，含「爱迪生不被拆成 FDE生」「rapid 内 api 不误伤」边界保护。
+- `voice.js::runCorrect()`：先本地秒回 `onResult`，AI 后台精修后 `onRefine` 原地替换。
+
+---
+
+## 5. 已落地功能清单
+
+| 模块 | 功能 |
+|---|---|
+| 体系 | 八域能力地图、自测题、苏格拉底模板、生产影响环（CLAUDE.md 派生） |
+| 持久化 | ① 浏览器 localStorage（自动续学 UI 状态）② 本地服务器 `data/state.json`（磁盘级）③ 云端自动退回 localStorage |
+| 语音 | Web Speech API（浏览器）/ Whisper API（真中英混合）可切换；突破 zh-CN 写死 |
+| 纠错 | 本地术语词典秒回 + AI 后台精修（可关 / 仅本地 / 本地+AI 三档）；`max_tokens` 收紧、`temperature:0`、8s 熔断 |
+| 导出 | 带样式 HTML / 纯文本 MD 双格式；内容为「当天真正学到的总结」 |
+| 配置 | 全局模型配置 + 导出/导入 JSON 文件（含 Key 安全警告） |
+| 体验 | 放大对话框、整宽自适应、护眼字体、用户/教练差异化气泡（头像+蓝/浅紫） |
+
+---
+
+## 6. 缓存与部署铁律
+
+- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091211`）。
+  - 位置：所有 `<script src>`、`<link>`、以及模块间 `import ... ?v=` 全部要带。
+  - 机械替换：用 Node 脚本批量 `split(old).join(new)`，别手改（易漏）。
+- **WorkBuddy 部署**必须用 `updateExistingApp`（原地更新 v6），不能用 `createNewApp`（会换链接→丢进度）。
+- 云端无 `/api/state` → 前端 `detectBackend` 返回 false → 自动用 localStorage，行为正常。
+
+---
+
+## 7. 已知限制 / 待办
+
+1. **GitHub 未推送**：本地领先 origin 1 个 commit（`64ae6b6` 起），用户计划自传 `liupu1106/FDE-Study`。AI 不持 PAT，等用户自己推或用 SSH deploy key。
+2. **CORS**：浏览器直连厂商 API（教练/Whisper）可能遇 CORS。页面底部可选「本地代理」把 Base 改 `http://localhost:8787`。
+3. **Whisper 需 API Key**：未配时自动退回浏览器 Web Speech（仅 Chrome/Edge，zh-CN 受限）。
+4. **无服务端多人**：进度按「浏览器 origin + 本地服务器磁盘」隔离，单机单用户，没有账号体系。
+5. **`.ssh_deploy/`** 内含部署私钥，已 gitignore，切勿入库或泄露。
+
+---
+
+## 8. 接手时最先看哪几处
+
+- 想加功能 → 先读 `index.html`（DOM id）+ `js/app.js`（`boot` 装配顺序）。
+- 想改持久化 → 读 `js/persist-backend.js` + `js/store.js` + `server.js`。
+- 想改语音/纠错 → 读 `js/voice.js` + `js/correct.js` + `js/config.js`（纠错方式开关 `getSttMode`）。
+- 想改模型配置 → 读 `js/config.js` + `js/settings.js`。
+
+---
+
+## 9. 一键复查（部署后自测）
+
+```bash
+# 版本号是否一致
+grep -o "2026091211" index.html js/app.js | wc -l
+# 线上是否最新
+curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
+# 旧版是否全下线（应全 404）
+for n in 1 2 3 4 5; do curl -s -o /dev/null -w "v$n %{http_code}\n" https://fde-study-v$n.app.workbuddy.host/; done
+```
+
+---
+
+*本文件由智能体在每轮实质改动后维护；下次大改请同步更新「线上入口 / 版本号 / 最新 commit / 已知限制」四节。*
