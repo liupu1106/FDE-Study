@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091216">
+<link rel="stylesheet" href="css/styles.css?v=2026091222">
 </head>
 <body>
 <header class="top">
@@ -17,6 +17,7 @@
     <button class="btn" id="exportChatMdBtn">对话·纯文本</button>
     <button class="btn" id="syncBtn">🔄 同步进度</button>
     <button class="btn" id="resetBtn">重置</button>
+    <button class="btn" id="resetUndo" style="display:none">↩️ 撤销重置</button>
     <button class="btn" id="themeBtn">🌙 暗色</button>
   </div>
 </header>
@@ -61,6 +62,13 @@
       </div>
     </div>
   </div>
+
+  <!-- 今日推荐（基于目标 + 薄弱区，复用 nextSteps，随进度自动更新） -->
+  <section class="block" id="todaySection">
+    <h2>📌 今日推荐</h2>
+    <p class="desc">按你选的目标和当前薄弱区，建议接下来先推进这几个（自动随进度更新）：</p>
+    <div class="today-box" id="todayPlan">加载中…</div>
+  </section>
 
   <!-- 实时学习反馈 -->
   <section class="block feedback" id="feedbackSection">
@@ -362,6 +370,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091216"></script>
+<script type="module" src="js/app.js?v=2026091222"></script>
 </body>
 </html>

@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState } from './store.js?v=2026091216';
-import { DOMAINS, mentionsTopic } from './data.js?v=2026091216';
-import { $ } from './dom.js?v=2026091216';
+import { progress, learnings, getCoachLog, getUIState } from './store.js?v=2026091222';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091222';
+import { $ } from './dom.js?v=2026091222';
 
 let aiText = '';
 let aiPending = false;
@@ -128,6 +128,7 @@ export function renderInsight() {
         return `<div class="fb-item">
           <div class="fb-t"><span class="fb-code">${x.t.id}</span><span class="fb-name">${esc(x.t.name)}</span><span class="fb-badge ${x.kind}">${k}</span>${x.tag ? `<span class="fb-tag ${x.d.must ? 'must' : 'core'}">${x.tag}</span>` : ''}</div>
           <div class="fb-why weak">⚠️ 不好在这里：${esc(x.why)}</div>
+          <button class="btn mini fb-go" data-tid="${x.t.id}">💬 让教练带我补</button>
         </div>`;
       }).join('');
     }

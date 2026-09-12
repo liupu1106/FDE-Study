@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091216';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091216';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091216';
-import { initCoach, restoreCoachView, callLLMStream } from './coach.js?v=2026091216';
-import { initSettings, refreshSettings } from './settings.js?v=2026091216';
-import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091216';
-import { renderImpactRing } from './diagrams.js?v=2026091216';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091216';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091216';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091216';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091216';
-import { $, $$ } from './dom.js?v=2026091216';
+import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091222';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091222';
+import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091222';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091222';
+import { initSettings, refreshSettings } from './settings.js?v=2026091222';
+import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091222';
+import { renderImpactRing } from './diagrams.js?v=2026091222';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091222';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091222';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091222';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091222';
+import { $, $$ } from './dom.js?v=2026091222';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -81,10 +81,23 @@ $('#syncUndo').addEventListener('click', () => {
 });
 
 $('#resetBtn').addEventListener('click', () => {
-  openModal('重置全部进度？', '这会清空本机所有"已掌握/在学中"标记，且无法撤销。', [
+  openModal('重置全部进度？', '这会清空本机所有"已掌握/在学中"标记。重置前已自动备份，可点「↩️ 撤销重置」恢复。', [
     { t: '取消', cls: '', fn: closeModal },
-    { t: '确认清空', cls: 'primary', fn: () => { resetProgress(); clearUIState(); clearBackend(); renderDomains(); renderStats(); closeModal(); toast('已重置'); } }
+    { t: '确认清空', cls: 'primary', fn: () => {
+        backupCurrent();                 // 重置前先备份（与「导入同步」一致）
+        resetProgress(); clearUIState(); clearBackend();
+        renderDomains(); renderStats(); closeModal();
+        toast('已重置 · 进度已自动备份');
+        const u = $('#resetUndo'); if (u) u.style.display = hasBackup() ? 'inline-block' : 'none';
+      } }
   ]);
+});
+$('#resetUndo').addEventListener('click', () => {
+  if (restoreBackup()) {
+    renderDomains(); renderStats(); restoreSession(); refreshInsight(); renderTodayPlan();
+    const u = $('#resetUndo'); if (u) u.style.display = 'none';
+    toast('已撤销重置，恢复重置前状态');
+  } else toast('没有可恢复的备份');
 });
 
 $('#themeBtn').addEventListener('click', () => {
@@ -160,8 +173,36 @@ function restoreSession() {
 /* ---------- 实时学习反馈面板挂载 + 重新点评按钮 ---------- */
 function mountInsight() {
   $('#fbAiRefresh')?.addEventListener('click', () => runSynthesisNow());   // 手动重新点评
-  setDataListener(() => { refreshInsight(); });                            // 笔记/标记变更只刷新确定性面板（免费）；雷达+点评由对话链路单次合成
+  // 薄弱项「💬 让教练带我补」：点开在线教练并预填该主题补强提问（事件委托，innerHTML 刷新后仍有效）
+  $('#fbWeak')?.addEventListener('click', e => {
+    const b = e.target.closest('.fb-go');
+    if (b) openCoachTopic(b.dataset.tid);
+  });
+  setDataListener(() => { refreshInsight(); renderTodayPlan(); });        // 笔记/标记变更实时刷新确定性面板 + 今日推荐
   refreshInsight();                                                       // 首屏立即出结果（确定性分析，无需模型）
+  renderTodayPlan();
+}
+
+/* ---------- 📌 今日推荐：复用 store.nextSteps()，按目标+薄弱区排先学哪几个 ---------- */
+function escHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function renderTodayPlan() {
+  const el = $('#todayPlan'); if (!el) return;
+  let steps; try { steps = nextSteps(); } catch (e) { steps = []; }
+  if (!steps || !steps.length) { el.innerHTML = '<div class="fb-empty">🎉 没有待推荐项——挑一个真实场景，按生产影响环做综合演练吧。</div>'; return; }
+  el.innerHTML = '<ul class="today-list">' + steps.slice(0, 6).map(s => '<li>' + escHtml(s) + '</li>').join('') + '</ul>';
+}
+
+/* ---------- 反馈薄弱项 → 在线教练：切换模式 + 预填补强提问 ---------- */
+function openCoachTopic(tid) {
+  const cb = document.querySelector('#modeTabs button[data-mode="coach"]');
+  if (cb && !cb.classList.contains('on')) cb.click();
+  const ta = $('#coachText');
+  const p = `用小白能懂的话，带我把 ${tid} 这个主题讲透：先问我已经知道多少，再帮我补盲区，最后用 1–2 个追问检查我懂没懂。`;
+  if (ta) { ta.value = p; ta.focus(); }
+  const pane = $('#coachPane'); if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  toast('已切到教练，并预填「' + tid + '」的补强提问');
 }
 
 /* ---------- 初始化（异步：先探测本地服务器，有水合则覆盖内存再渲染） ---------- */
