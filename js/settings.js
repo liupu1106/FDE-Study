@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
 // 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091124';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttCorrect, setSttCorrect, getSttCfg } from './config.js?v=2026091124';
-import { toast } from './ui.js?v=2026091124';
-import { $ } from './dom.js?v=2026091124';
+import { VENDORS, MODELS } from './data.js?v=2026091125';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttCorrect, setSttCorrect, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091125';
+import { toast } from './ui.js?v=2026091125';
+import { $ } from './dom.js?v=2026091125';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -128,7 +128,45 @@ export function initSettings() {
   $('#cfgReset').addEventListener('click', () => { resetCfg(); syncForm(); updateBadge(); toast('已恢复默认配置'); });
   $('#cfgOverlay').addEventListener('click', e => { if (e.target.id === 'cfgOverlay') closeSettings(); });
 
+  // 本地文件配置：导出 / 导入
+  $('#cfgExportFile').addEventListener('click', exportConfigFile);
+  $('#cfgImportFile').addEventListener('click', () => $('#cfgFileInput').click());
+  $('#cfgFileInput').addEventListener('change', importConfigFile);
+
   $('#settingsBtn').addEventListener('click', openSettings);
   const co = $('#coachOpenCfg');
   if (co) co.addEventListener('click', openSettings);
+}
+
+// 导出当前配置为本地 JSON 文件（含 API Key，提示妥善保管）
+function exportConfigFile() {
+  const data = buildConfigFile();
+  const name = 'fde-model-config-' + new Date().toISOString().slice(0, 10) + '.json';
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(a.href);
+  toast('已导出配置文件 ⚠️ 文件含 API Key，请妥善保管');
+}
+
+// 从本地 JSON 文件导入配置，校验后回填并刷新表单
+function importConfigFile(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const obj = JSON.parse(String(reader.result));
+      applyConfigFile(obj);
+      syncForm(); updateBadge();
+      toast('已导入配置：' + (getCfg().model || '未设模型'));
+    } catch (err) {
+      toast('导入失败：' + (err && err.message ? err.message : '文件无法解析'));
+    }
+    e.target.value = '';
+  };
+  reader.onerror = () => { toast('读取文件失败'); e.target.value = ''; };
+  reader.readAsText(file);
 }

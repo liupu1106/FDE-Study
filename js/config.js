@@ -1,7 +1,7 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091124';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091125';
 
 const KEY = 'fde-llm-cfg-v1';
 const DEFAULT_VENDOR = 'deepseek';
@@ -88,4 +88,55 @@ export function getSttCfg() {
     model: cfg.sttModel || 'whisper-1',
     base: cfg.sttBase || ''
   };
+}
+
+// ===== 本地文件配置：导出 / 导入 =====
+// 把所有模型相关配置（LLM + STT + 纠错开关）序列化成可移植 JSON 文件，
+// 用于浏览器/设备间迁移或备份。注意：文件会包含 API Key，请妥善保管。
+export function buildConfigFile() {
+  const c = getCfg();
+  return {
+    _type: 'fde-study-model-config',
+    _version: 1,
+    exportedAt: new Date().toISOString(),
+    llm: {
+      vendor: c.vendor,
+      style: c.style,
+      ver: c.ver,
+      base: c.base,
+      model: c.model,
+      key: c.key,
+      sys: c.sys
+    },
+    stt: {
+      provider: c.sttProvider,
+      lang: c.sttLang,
+      model: c.sttModel,
+      base: c.sttBase,
+      autoCorrect: getSttCorrect()
+    }
+  };
+}
+
+// 从配置文件对象导入（带最小校验，缺字段用默认值兜底，避免坏文件搞崩配置）
+export function applyConfigFile(obj) {
+  if (!obj || typeof obj !== 'object') throw new Error('配置文件格式不正确（应为 JSON 对象）');
+  const llm = obj.llm || {};
+  const stt = obj.stt || {};
+  const vendor = llm.vendor || 'deepseek';
+  setCfg({
+    vendor,
+    base: typeof llm.base === 'string' ? llm.base : '',
+    key: typeof llm.key === 'string' ? llm.key : '',
+    model: typeof llm.model === 'string' ? llm.model : '',
+    sys: typeof llm.sys === 'string' ? llm.sys : '',
+    sttProvider: stt.provider === 'whisper' ? 'whisper' : 'browser',
+    sttLang: typeof stt.lang === 'string' ? stt.lang : 'zh-CN',
+    sttBase: typeof stt.base === 'string' ? stt.base : '',
+    sttModel: (typeof stt.model === 'string' && stt.model) ? stt.model : 'whisper-1'
+  });
+  const p = vendorPreset(vendor);
+  if (p) setCfg({ style: p.style, ver: p.ver });
+  setSttCorrect(stt.autoCorrect !== false);
+  return getCfg();
 }

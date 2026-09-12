@@ -1,6 +1,6 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091124';
-import { DOMAINS, STATUS } from './data.js?v=2026091124';
+import { $ } from './dom.js?v=2026091125';
+import { DOMAINS, STATUS } from './data.js?v=2026091125';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';

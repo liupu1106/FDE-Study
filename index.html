@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091124">
+<link rel="stylesheet" href="css/styles.css?v=2026091125">
 </head>
 <body>
 <header class="top">
@@ -300,12 +300,15 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
     <div class="row">
       <button class="btn primary" id="cfgSave">保存配置</button>
       <button class="btn" id="cfgReset">恢复默认</button>
+      <button class="btn" id="cfgExportFile" title="导出为本地 JSON 文件（含 API Key，请妥善保管）">⬇️ 导出配置</button>
+      <button class="btn" id="cfgImportFile" title="从本地 JSON 文件导入配置">⬆️ 导入配置</button>
       <button class="btn" id="cfgClose">关闭</button>
+      <input type="file" id="cfgFileInput" accept="application/json,.json" hidden>
     </div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091124"></script>
+<script type="module" src="js/app.js?v=2026091125"></script>
 </body>
 </html>

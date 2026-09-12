@@ -1,12 +1,12 @@
 // ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
-import { DOMAINS } from './data.js?v=2026091124';
-import { progress, save } from './store.js?v=2026091124';
-import { renderDomains, markStatus } from './render.js?v=2026091124';
-import { tts, startSTT } from './voice.js?v=2026091124';
-import { mountTestChat } from './studychat.js?v=2026091124';
-import { callLLMStream } from './coach.js?v=2026091124';
-import { toast } from './ui.js?v=2026091124';
-import { $, $$ } from './dom.js?v=2026091124';
+import { DOMAINS } from './data.js?v=2026091125';
+import { progress, save } from './store.js?v=2026091125';
+import { renderDomains, markStatus } from './render.js?v=2026091125';
+import { tts, startSTT } from './voice.js?v=2026091125';
+import { mountTestChat } from './studychat.js?v=2026091125';
+import { callLLMStream } from './coach.js?v=2026091125';
+import { toast } from './ui.js?v=2026091125';
+import { $, $$ } from './dom.js?v=2026091125';
 
 let testDomain = null;
 let testQueue = [];

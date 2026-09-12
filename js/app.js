@@ -1,13 +1,13 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { DOMAINS } from './data.js?v=2026091124';
-import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress } from './store.js?v=2026091124';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters } from './render.js?v=2026091124';
-import { renderTestDomains, initSelfTest } from './selftest.js?v=2026091124';
-import { initCoach } from './coach.js?v=2026091124';
-import { initSettings } from './settings.js?v=2026091124';
-import { renderImpactRing } from './diagrams.js?v=2026091124';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091124';
-import { $, $$ } from './dom.js?v=2026091124';
+import { DOMAINS } from './data.js?v=2026091125';
+import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress } from './store.js?v=2026091125';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters } from './render.js?v=2026091125';
+import { renderTestDomains, initSelfTest } from './selftest.js?v=2026091125';
+import { initCoach } from './coach.js?v=2026091125';
+import { initSettings } from './settings.js?v=2026091125';
+import { renderImpactRing } from './diagrams.js?v=2026091125';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091125';
+import { $, $$ } from './dom.js?v=2026091125';
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
