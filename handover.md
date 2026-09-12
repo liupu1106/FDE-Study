@@ -1,6 +1,6 @@
 # FDE-Study 项目交接文档（Handover）
 
-> 最后更新：2026-09-12 · 版本 `?v=2026091211` · 最新 commit `64ae6b6`
+> 最后更新：2026-09-12 · 版本 `?v=2026091212` · 最新 commit `aa743d8`
 > 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
 
 ---
@@ -88,6 +88,7 @@ FDE-Study/
 | 导出 | 带样式 HTML / 纯文本 MD 双格式；内容为「当天真正学到的总结」 |
 | 配置 | 全局模型配置 + 导出/导入 JSON 文件（含 Key 安全警告） |
 | 体验 | 放大对话框、整宽自适应、护眼字体、用户/教练差异化气泡（头像+蓝/浅紫） |
+| 进度 | 八域雷达实时自动更新（对话驱动）：教练/自学对话后由大模型自动评估掌握度，**只升不降**；教练模式去掉手动填表，自学手动按钮降级为可选微调 |
 
 ---
 
@@ -117,6 +118,7 @@ FDE-Study/
 - 想改持久化 → 读 `js/persist-backend.js` + `js/store.js` + `server.js`。
 - 想改语音/纠错 → 读 `js/voice.js` + `js/correct.js` + `js/config.js`（纠错方式开关 `getSttMode`）。
 - 想改模型配置 → 读 `js/config.js` + `js/settings.js`。
+- 想改自动进度评估（雷达实时更新）→ 读 `js/assess.js`（assessTopic / assessCoach，复用 coach.js 的 callLLMStream，只升不降）。
 
 ---
 
@@ -124,7 +126,7 @@ FDE-Study/
 
 ```bash
 # 版本号是否一致
-grep -o "2026091211" index.html js/app.js | wc -l
+grep -o "2026091212" index.html js/app.js | wc -l
 # 线上是否最新
 curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
 # 旧版是否全下线（应全 404）
