@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
 // 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091212';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttMode, setSttMode, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091212';
-import { toast } from './ui.js?v=2026091212';
-import { $ } from './dom.js?v=2026091212';
+import { VENDORS, MODELS } from './data.js?v=2026091213';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttMode, setSttMode, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091213';
+import { toast } from './ui.js?v=2026091213';
+import { $ } from './dom.js?v=2026091213';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -84,6 +84,9 @@ function updateBadge() {
 
 export function openSettings() { syncForm(); $('#cfgOverlay').classList.add('show'); }
 export function closeSettings() { $('#cfgOverlay').classList.remove('show'); }
+
+// 导入同步文件后刷新设置弹窗表单 + 状态徽标（不重新绑定事件，避免重复监听）
+export function refreshSettings() { syncForm(); updateBadge(); }
 
 function saveForm() {
   const sel = $('#cfgModel');

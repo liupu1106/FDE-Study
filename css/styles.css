@@ -296,3 +296,17 @@ textarea.exp{width:100%;height:240px;font-family:ui-monospace,SFMono-Regular,Men
 .coach-cfg-summary{padding:0 16px;margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .cfg-summary{flex:1;min-width:220px;font-size:12.5px;color:var(--muted);background:var(--brand-soft);
   border:1px solid var(--brand);border-radius:10px;padding:10px 12px;line-height:1.6;word-break:break-word}
+
+/* 同步进度弹窗（本地 ⇄ 线上） */
+.sync-modal{max-width:560px}
+.sync-tip{font-size:13px;color:var(--muted);line-height:1.7;margin:6px 0 14px;word-break:break-word}
+.sync-tip b{color:var(--ink)}
+.sync-storage{font-size:12.5px;color:var(--muted);background:var(--brand-soft);border:1px solid var(--brand);
+  border-radius:10px;padding:9px 12px;margin-bottom:14px;word-break:break-word}
+.sync-storage b{color:var(--brand-ink)}
+.sync-steps{display:grid;gap:10px;margin-bottom:16px}
+.sync-step{font-size:13px;color:var(--ink);line-height:1.65;background:var(--bg);border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;word-break:break-word}
+.sync-step b{color:var(--brand-ink)}
+.sync-step code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+.sync-note{font-size:12.5px;color:var(--ok);font-weight:700;margin-top:12px;line-height:1.6;word-break:break-word}

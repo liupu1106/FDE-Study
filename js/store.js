@@ -1,7 +1,8 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091212';
-import { DOMAINS, STATUS } from './data.js?v=2026091212';
-import * as PB from './persist-backend.js?v=2026091212';
+import { $ } from './dom.js?v=2026091213';
+import { DOMAINS, STATUS } from './data.js?v=2026091213';
+import * as PB from './persist-backend.js?v=2026091213';
+import * as CFG from './config.js?v=2026091213';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
@@ -358,4 +359,110 @@ export function initBackendHydrate() {
   }
   if (Array.isArray(st.coach)) { coachLog = st.coach; try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {} changed = true; }
   return changed;
+}
+
+/* ---------- 完整进度同步（本地 ⇄ 线上）：覆盖 progress + learnings + ui + coach + config ---------- */
+// 线上（workbuddy.host）与本地服务器（localhost）是不同 origin，localStorage 互不可见，
+// 因此用「可移植同步文件」在两者间搬运完整进度。同一套静态文件在两端都能跑、都能学。
+const BACKUP_KEY = 'fde-study-sync-backup-v1';
+
+function syncFilename() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `fde-study-sync-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;
+}
+
+// 当前完整快照（供导出 / 备份）
+export function fullSnapshot() {
+  return {
+    progress: progress || {},
+    learnings: learnings || {},
+    ui: getUIState() || {},
+    coach: getCoachLog() || [],
+    cfg: CFG.getCfg(),
+    sttMode: CFG.getSttMode()
+  };
+}
+
+// ⬆️ 导出：下载含进度 / 笔记 / 对话 / 展开位置 / 模型配置的完整 JSON
+export function exportSync() {
+  const payload = {
+    meta: {
+      app: 'FDE-Study',
+      schema: 'fde-study-sync/v1',
+      exportedAt: new Date().toISOString(),
+      version: '2026091213'
+    },
+    ...fullSnapshot()
+  };
+  const text = JSON.stringify(payload, null, 2);
+  const name = syncFilename();
+  triggerDownload(name, text, 'application/json');
+  return { name, text };
+}
+
+// 备份当前状态（导入覆盖前调用，便于撤销）
+export function backupCurrent() {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ ts: new Date().toISOString(), ...fullSnapshot() }));
+  } catch (e) {}
+}
+export function hasBackup() { try { return !!localStorage.getItem(BACKUP_KEY); } catch (e) { return false; } }
+
+// 整体替换教练日志（导入用）
+export function setCoachLog(arr) {
+  coachLog = Array.isArray(arr) ? arr : [];
+  try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
+  PB.pushState();
+}
+
+// ⬇️ 导入：解析 + 校验 + 应用（覆盖当前），导入前自动备份
+export function importSync(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const obj = JSON.parse(r.result);
+        if (!obj || typeof obj !== 'object') throw new Error('结构不合法');
+        const data = (obj.progress && typeof obj.progress === 'object') ? obj.progress : {};
+        const lrn = (obj.learnings && typeof obj.learnings === 'object') ? obj.learnings : {};
+        const ui = (obj.ui && typeof obj.ui === 'object') ? obj.ui : {};
+        const coach = Array.isArray(obj.coach) ? obj.coach : [];
+        const cfg = (obj.cfg && typeof obj.cfg === 'object') ? obj.cfg : null;
+        const sttMode = typeof obj.sttMode === 'string' ? obj.sttMode : null;
+
+        backupCurrent();                                  // 覆盖前先备份
+        setAll(data, lrn);                                // 进度 + 笔记
+        setUIState(ui);                                   // 展开位置 / 模式 / 过滤等会话状态
+        setCoachLog(coach);                               // 教练对话
+        if (cfg) CFG.setCfg(cfg);                         // 模型配置（含 Key）
+        if (sttMode) CFG.setSttMode(sttMode);             // 语音纠错方式
+        PB.pushState();                                   // 落盘（本地服务器有后端则写 data/state.json）
+        resolve({
+          progress: Object.keys(data).length,
+          learnings: Object.keys(lrn).length,
+          coach: coach.length,
+          ui: Object.keys(ui).length,
+          cfg: !!cfg
+        });
+      } catch (err) { reject(err); }
+    };
+    r.onerror = () => reject(r.error);
+    r.readAsText(file);
+  });
+}
+
+// ↩️ 撤销导入：用导入前备份还原
+export function restoreBackup() {
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if (!raw) return false;
+    const obj = JSON.parse(raw);
+    setAll(obj.progress || {}, obj.learnings || {});
+    setUIState(obj.ui || {});
+    setCoachLog(Array.isArray(obj.coach) ? obj.coach : []);
+    if (obj.cfg) CFG.setCfg(obj.cfg);
+    if (obj.sttMode) CFG.setSttMode(obj.sttMode);
+    PB.pushState();
+    return true;
+  } catch (e) { return false; }
 }

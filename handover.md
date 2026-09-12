@@ -1,6 +1,6 @@
 # FDE-Study 项目交接文档（Handover）
 
-> 最后更新：2026-09-12 · 版本 `?v=2026091212` · 最新 commit `aa743d8`
+> 最后更新：2026-09-12 · 版本 `?v=2026091213` · 最新 commit 见 git log（「同步进度」功能）
 > 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
 
 ---
@@ -21,7 +21,7 @@
 
 | 环境 | 地址 | 状态 |
 |---|---|---|
-| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091211` |
+| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091213` |
 | 旧版 v1–v5 | fde-study-v{1..5}.app.workbuddy.host | ❌ 已全线下线（404） |
 
 > ⚠️ **只保留 v6**。部署必须用「原地更新」保持该链接不变——用户进度存在该 origin 的 `localStorage`，链接一变进度就丢。
@@ -89,12 +89,13 @@ FDE-Study/
 | 配置 | 全局模型配置 + 导出/导入 JSON 文件（含 Key 安全警告） |
 | 体验 | 放大对话框、整宽自适应、护眼字体、用户/教练差异化气泡（头像+蓝/浅紫） |
 | 进度 | 八域雷达实时自动更新（对话驱动）：教练/自学对话后由大模型自动评估掌握度，**只升不降**；教练模式去掉手动填表，自学手动按钮降级为可选微调 |
+| 同步 | 「🔄 同步进度」完整快照导出/导入：进度 + 笔记 + 教练对话 + 展开位置 + 模型配置；**本地 ⇄ 线上**靠可移植 JSON 文件桥接（两环境是不同 origin，localStorage 互不可见）；导入前自动备份，可「↩️ 撤销导入」 |
 
 ---
 
 ## 6. 缓存与部署铁律
 
-- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091211`）。
+- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091213`）。
   - 位置：所有 `<script src>`、`<link>`、以及模块间 `import ... ?v=` 全部要带。
   - 机械替换：用 Node 脚本批量 `split(old).join(new)`，别手改（易漏）。
 - **WorkBuddy 部署**必须用 `updateExistingApp`（原地更新 v6），不能用 `createNewApp`（会换链接→丢进度）。
@@ -104,10 +105,10 @@ FDE-Study/
 
 ## 7. 已知限制 / 待办
 
-1. **GitHub 未推送**：本地领先 origin 1 个 commit（`64ae6b6` 起），用户计划自传 `liupu1106/FDE-Study`。AI 不持 PAT，等用户自己推或用 SSH deploy key。
+1. **GitHub 未推送**：本地领先 origin 多个 commit（含本次「同步进度」），用户计划自传 `liupu1106/FDE-Study`。AI 不持 PAT，等用户自己推或用 SSH deploy key。
 2. **CORS**：浏览器直连厂商 API（教练/Whisper）可能遇 CORS。页面底部可选「本地代理」把 Base 改 `http://localhost:8787`。
 3. **Whisper 需 API Key**：未配时自动退回浏览器 Web Speech（仅 Chrome/Edge，zh-CN 受限）。
-4. **无服务端多人**：进度按「浏览器 origin + 本地服务器磁盘」隔离，单机单用户，没有账号体系。
+4. **无服务端多人 / 跨环境靠文件**：进度按「浏览器 origin + 本地服务器磁盘」隔离，单机单用户，没有账号体系；线上（workbuddy.host）与本地（localhost）是不同 origin，localStorage 互不可见，故「同步进度」用可移植 JSON 文件在两地间搬运完整快照（导入前自动备份、可撤销）。未来若要免文件自动同步，需给线上加一个共享后端（当前 workbuddy.host 为静态托管，无服务端存储）。
 5. **`.ssh_deploy/`** 内含部署私钥，已 gitignore，切勿入库或泄露。
 
 ---
@@ -118,6 +119,7 @@ FDE-Study/
 - 想改持久化 → 读 `js/persist-backend.js` + `js/store.js` + `server.js`。
 - 想改语音/纠错 → 读 `js/voice.js` + `js/correct.js` + `js/config.js`（纠错方式开关 `getSttMode`）。
 - 想改模型配置 → 读 `js/config.js` + `js/settings.js`。
+- 想改同步（本地⇄线上搬运进度）→ 读 `js/store.js`（`exportSync` / `importSync` / `backupCurrent` / `restoreBackup`）。
 - 想改自动进度评估（雷达实时更新）→ 读 `js/assess.js`（assessTopic / assessCoach，复用 coach.js 的 callLLMStream，只升不降）。
 
 ---
@@ -126,7 +128,7 @@ FDE-Study/
 
 ```bash
 # 版本号是否一致
-grep -o "2026091212" index.html js/app.js | wc -l
+grep -o "2026091213" index.html js/app.js | wc -l
 # 线上是否最新
 curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
 # 旧版是否全下线（应全 404）

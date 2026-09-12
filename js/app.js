@@ -1,15 +1,14 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { DOMAINS } from './data.js?v=2026091212';
-import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, initBackendHydrate as hydrateStore } from './store.js?v=2026091212';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091212';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091212';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091212';
-import { initSettings } from './settings.js?v=2026091212';
-import { initBackendHydrate as hydrateConfig } from './config.js?v=2026091212';
-import { renderImpactRing } from './diagrams.js?v=2026091212';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091212';
-import { detectBackend, clearBackend } from './persist-backend.js?v=2026091212';
-import { $, $$ } from './dom.js?v=2026091212';
+import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, initBackendHydrate as hydrateStore } from './store.js?v=2026091213';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091213';
+import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091213';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091213';
+import { initSettings, refreshSettings } from './settings.js?v=2026091213';
+import { initBackendHydrate as hydrateConfig } from './config.js?v=2026091213';
+import { renderImpactRing } from './diagrams.js?v=2026091213';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091213';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091213';
+import { $, $$ } from './dom.js?v=2026091213';
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
@@ -17,13 +16,6 @@ $('#exportSummaryBtn').addEventListener('click', () => {
   const { name, text } = exportSummary();
   toast('已生成学习总结 ' + name);
   showExportModal(name, text, 'text/markdown');   // 可编辑/复制/重下，便于核对正确性
-});
-
-// 机器同步用：含进度 + 笔记的 JSON（导入可还原）
-$('#exportJsonBtn').addEventListener('click', () => {
-  const { name, text } = exportProgress();
-  toast('已导出 ' + name);
-  showExportModal(name, text, 'application/json');
 });
 
 // 对话导出：带样式 HTML（自包含，可直接打开/打印）与不带样式纯文本 MD 两种
@@ -38,25 +30,46 @@ $('#exportChatMdBtn').addEventListener('click', () => {
   showExportModal(name, text, 'text/markdown');
 });
 
-$('#importBtn').addEventListener('click', () => $('#importFile').click());
-$('#importFile').addEventListener('change', e => {
+
+/* ---------- 同步进度：本地 ⇄ 线上（完整快照导出/导入，靠文件在两端间搬运） ---------- */
+function describeStorage() {
+  const host = location.host || '';
+  const where = host.includes('workbuddy.host') ? '线上（workbuddy.host）'
+    : (host.startsWith('localhost') || host.startsWith('127.0.0.1')) ? '本地服务器（' + host + '）'
+    : (host || '未知环境');
+  const backend = isBackendReady() ? '本地服务器磁盘（data/state.json）' : '本机浏览器 localStorage';
+  return where + ' · 进度存于 ' + backend;
+}
+function fillSyncStorage() { const el = $('#syncStorage'); if (el) el.textContent = describeStorage(); }
+
+$('#syncBtn').addEventListener('click', () => { fillSyncStorage(); $('#syncOverlay').classList.add('show'); });
+$('#syncOverlay').addEventListener('click', e => { if (e.target.id === 'syncOverlay') $('#syncOverlay').classList.remove('show'); });
+$('#syncClose').addEventListener('click', () => $('#syncOverlay').classList.remove('show'));
+$('#syncExportBtn').addEventListener('click', () => {
+  const { name } = exportSync();
+  toast('已导出同步文件 ' + name + '（含进度/笔记/对话/配置）');
+});
+$('#syncImportBtn').addEventListener('click', () => $('#syncFile').click());
+$('#syncFile').addEventListener('change', e => {
   const f = e.target.files[0];
   if (!f) return;
-  importProgress(f)
-    .then(({ count, progress: data, learnings }) => {
-      const valid = new Set(DOMAINS.flatMap(d => d.topics.map(t => t.id)));
-      const cleaned = {};
-      let kept = 0, dropped = 0;
-      Object.entries(data).forEach(([k, v]) => {
-        if (valid.has(k) && ['todo', 'mid', 'ok'].includes(v)) { cleaned[k] = v; kept++; }
-        else dropped++;
-      });
-      setAll(cleaned, learnings || {});
+  importSync(f)
+    .then(sum => {
       renderDomains(); renderStats();
-      toast(dropped ? `已导入 ${kept} 条进度，忽略 ${dropped} 条无效` : `已导入 ${kept} 条进度与笔记`);
+      restoreSession();            // 接上导入的进度：目标/过滤/模式/展开/对话/自测
+      refreshSettings();           // 刷新设置弹窗（若带入模型配置）
+      const note = $('#syncNote');
+      if (note) { note.textContent = '已同步：进度 ' + sum.progress + ' 条 · 笔记 ' + sum.learnings + ' 条 · 对话 ' + sum.coach + ' 条' + (sum.cfg ? ' · 模型配置已带入' : ''); note.style.display = 'block'; }
+      const undo = $('#syncUndo');
+      if (undo) undo.style.display = hasBackup() ? 'inline-block' : 'none';
+      toast('同步完成 · 已接上导入的进度继续学');
     })
-    .catch(() => toast('导入失败：文件不是合法进度 JSON'));
+    .catch(() => toast('导入失败：文件不是合法的同步 JSON'));
   e.target.value = '';
+});
+$('#syncUndo').addEventListener('click', () => {
+  if (restoreBackup()) { renderDomains(); renderStats(); restoreSession(); refreshSettings(); toast('已撤销本次导入，恢复导入前状态'); }
+  else toast('没有可恢复的备份');
 });
 
 $('#resetBtn').addEventListener('click', () => {

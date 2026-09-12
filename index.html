@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091212">
+<link rel="stylesheet" href="css/styles.css?v=2026091213">
 </head>
 <body>
 <header class="top">
@@ -15,9 +15,7 @@
     <button class="btn primary" id="exportSummaryBtn">导出学习总结</button>
     <button class="btn" id="exportChatHtmlBtn">对话·样式HTML</button>
     <button class="btn" id="exportChatMdBtn">对话·纯文本</button>
-    <button class="btn" id="exportJsonBtn">进度JSON</button>
-    <button class="btn" id="importBtn">导入</button>
-    <input type="file" id="importFile" accept="application/json" hidden>
+    <button class="btn" id="syncBtn">🔄 同步进度</button>
     <button class="btn" id="resetBtn">重置</button>
     <button class="btn" id="themeBtn">🌙 暗色</button>
   </div>
@@ -176,7 +174,7 @@
     <footer>
       本平台由 <code>FDE-Study/CLAUDE.md</code> 生成，结构对齐 <a href="https://github.com/chenran818/CFP-Study" target="_blank" rel="noopener">chenran818/CFP-Study</a> 苏格拉底式陪学方法。<br>
       知识域融合两份认证：<a href="https://www.anthropic.com/learn/certifications" target="_blank" rel="noopener">Anthropic CCAR-F</a>（2026-03）· <a href="https://cloud.tencent.com/announce/detail/2409" target="_blank" rel="noopener">腾讯云 ADP FDE 认证</a>（2026-08-18）。<br>
-      进度仅存于本机浏览器（localStorage），不上传；"导出进度"可对照 CLAUDE.md 的 <code>fde-study-tracker.md</code> 同步更新。<br>
+      进度存于本机浏览器（localStorage）或本地服务器磁盘（<code>data/state.json</code>，取决于运行方式），均不上传；点顶部「🔄 同步进度」可导出/导入完整同步文件，在线上与本地之间搬运进度（含笔记 / 对话 / 配置）。<br>
       🔊 语音用浏览器原生 Web Speech API（Chrome / Edge 支持最佳）；🤖 在线教练由你的浏览器直连你填的模型 API，Key 仅存本机。
     </footer>
   </div>
@@ -305,8 +303,28 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
     </div>
   </div>
 </div>
+<!-- 同步进度（本地 ⇄ 线上）：完整快照导出/导入 -->
+<div class="overlay" id="syncOverlay">
+  <div class="modal sync-modal">
+    <h3>🔄 同步进度（本地 ⇄ 线上）</h3>
+    <p class="sync-tip">线上（workbuddy.host）与本地服务器（localhost）是<b>两套独立存储</b>。用下面的「同步文件」在两者之间搬运<b>完整进度</b>：进度、笔记、教练对话、展开位置、模型配置全部跟着走。换环境学习前导出、到另一环境导入即可。</p>
+    <div class="sync-storage">当前环境：<b id="syncStorage">…</b></div>
+    <div class="sync-steps">
+      <div class="sync-step"><b>① 在 A 环境导出</b>：点「⬆️ 导出同步文件」，下载一个 <code>fde-study-sync-*.json</code>。</div>
+      <div class="sync-step"><b>② 在 B 环境导入</b>：打开同一平台，点「⬇️ 导入同步文件」选该文件。会<b>覆盖</b> B 当前进度（导入前自动备份，可点「↩️ 撤销导入」还原）。</div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="syncExportBtn">⬆️ 导出同步文件</button>
+      <button class="btn" id="syncImportBtn">⬇️ 导入同步文件</button>
+      <button class="btn" id="syncUndo" style="display:none">↩️ 撤销导入</button>
+      <button class="btn" id="syncClose">关闭</button>
+      <input type="file" id="syncFile" accept="application/json,.json" hidden>
+    </div>
+    <div class="sync-note" id="syncNote" style="display:none"></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091212"></script>
+<script type="module" src="js/app.js?v=2026091213"></script>
 </body>
 </html>

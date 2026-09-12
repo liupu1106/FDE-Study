@@ -3,12 +3,12 @@
 // 教练对话 / 主题苏格拉底对话结束后，用已配置的大模型判断学习者对该主题的掌握度，
 // 自动写进与八域课程地图同一份 progress，并触发 renderStats() 让顶部「八域能力雷达」实时更新。
 // 安全策略：只升档、不降档（AI 误判最多是多记了"会"，绝不会把已会标成"不会"）。
-import { DOMAINS, STATUS } from './data.js?v=2026091212';
-import { callLLMStream } from './coach.js?v=2026091212';
-import { callParams, isReady } from './config.js?v=2026091212';
-import { progress } from './store.js?v=2026091212';
-import { markStatus } from './render.js?v=2026091212';
-import { toast } from './ui.js?v=2026091212';
+import { DOMAINS, STATUS } from './data.js?v=2026091213';
+import { callLLMStream } from './coach.js?v=2026091213';
+import { callParams, isReady } from './config.js?v=2026091213';
+import { progress } from './store.js?v=2026091213';
+import { markStatus } from './render.js?v=2026091213';
+import { toast } from './ui.js?v=2026091213';
 
 const RANK = { todo: 1, mid: 2, ok: 3, unknown: 0 };
 const ALL_TIDS = new Set(DOMAINS.flatMap(d => d.topics.map(t => t.id)));
