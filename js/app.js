@@ -1,38 +1,20 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091215';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091215';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091215';
-import { initCoach, restoreCoachView, callLLMStream } from './coach.js?v=2026091215';
-import { initSettings, refreshSettings } from './settings.js?v=2026091215';
-import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091215';
-import { renderImpactRing } from './diagrams.js?v=2026091215';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091215';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091215';
-import { refreshInsight, setAISummary, setAIPending, analyze } from './insight.js?v=2026091215';
-import { $, $$ } from './dom.js?v=2026091215';
+import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091216';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091216';
+import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091216';
+import { initCoach, restoreCoachView, callLLMStream } from './coach.js?v=2026091216';
+import { initSettings, refreshSettings } from './settings.js?v=2026091216';
+import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091216';
+import { renderImpactRing } from './diagrams.js?v=2026091216';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091216';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091216';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091216';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091216';
+import { $, $$ } from './dom.js?v=2026091216';
 
-/* ---------- 实时学习反馈：AI 教练点评（两段式——面板秒出，后台用模型生成点评） ---------- */
-let aiTimer = null;
-function scheduleAICoach() { clearTimeout(aiTimer); aiTimer = setTimeout(runAICoach, 6000); }   // 防抖：连续学习动作后一次性点评
-async function runAICoach() {
-  if (!isReady()) { setAISummary('⚙️ 未配置模型。点「⚙️ 模型设置」填好 Key 后，这里会生成针对你进度的教练点评（哪里学得好、哪里还薄弱、下一步怎么补）。'); return; }
-  setAIPending(true);
-  const a = analyze();
-  const goodTop = a.good.slice(0, 3).map(x => `${x.t.id} ${x.t.name}`);
-  const weakTop = a.weak.slice(0, 4).map(x => `${x.t.id} ${x.t.name}（${x.kind === 'todo' ? '未开始' : x.kind === 'mid' ? '在学中' : '会了没沉淀'}）`);
-  const sys = `你是 FDE 学习教练。根据学员的实时学习进度，用中文写一段不超过 130 字的教练点评：
-- 说清"哪里学得好、好在哪里"（要有具体证据：笔记 / 和教练讨论 / 已掌握）
-- 说清"哪里还薄弱、不好在哪里、下一步怎么补"
-像真人教练，鼓励但不灌水，写一段连贯的话，不要列点。`;
-  const user = `【已扎实】${goodTop.join('、') || '暂无'}
-【薄弱 / 待增强】${weakTop.join('、') || '暂无'}
-请给一段教练点评。`;
-  try {
-    const text = await callLLMStream({ ...callParams(), sys, msgs: [{ role: 'user', content: user }], maxTokens: 240, temperature: 0.4 });
-    setAISummary(text.trim());
-  } catch (e) { setAISummary('（教练点评生成失败，稍后点「重新点评」重试）'); }
-  finally { setAIPending(false); }
-}
+/* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
+// 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
+// 一轮对话防抖后只推理一次，既更新八域雷达又填充点评区——省 token / 省延迟。
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
@@ -83,7 +65,7 @@ $('#syncFile').addEventListener('change', e => {
       restoreSession();            // 接上导入的进度：目标/过滤/模式/展开/对话/自测
       refreshSettings();           // 刷新设置弹窗（若带入模型配置）
       refreshInsight();            // 反馈面板立即接上导入后的结果
-      runAICoach();                // 重新生成教练点评
+      runSynthesisNow();           // 重新生成教练点评（雷达+点评单次合成）
       const note = $('#syncNote');
       if (note) { note.textContent = '已同步：进度 ' + sum.progress + ' 条 · 笔记 ' + sum.learnings + ' 条 · 对话 ' + sum.coach + ' 条' + (sum.cfg ? ' · 模型配置已带入' : ''); note.style.display = 'block'; }
       const undo = $('#syncUndo');
@@ -177,9 +159,9 @@ function restoreSession() {
 
 /* ---------- 实时学习反馈面板挂载 + 重新点评按钮 ---------- */
 function mountInsight() {
-  $('#fbAiRefresh')?.addEventListener('click', () => runAICoach());   // 手动刷新教练点评
-  setDataListener(() => { refreshInsight(); scheduleAICoach(); });     // 任一学习动作 → 实时刷新面板 + 防抖点评
-  refreshInsight();                                                  // 首屏立即出结果（确定性分析，无需模型）
+  $('#fbAiRefresh')?.addEventListener('click', () => runSynthesisNow());   // 手动重新点评
+  setDataListener(() => { refreshInsight(); });                            // 笔记/标记变更只刷新确定性面板（免费）；雷达+点评由对话链路单次合成
+  refreshInsight();                                                       // 首屏立即出结果（确定性分析，无需模型）
 }
 
 /* ---------- 初始化（异步：先探测本地服务器，有水合则覆盖内存再渲染） ---------- */
@@ -200,6 +182,6 @@ async function boot() {
   initSelfTest();                  // 自测区交互
   restoreSession();                // 接上上次进度（自动续学）
   mountInsight();                  // 实时学习反馈面板（挂载 + 接数据变更通知）
-  runAICoach();                    // 首屏生成教练点评（未配模型则给提示，不报错）
+  runSynthesisNow();               // 首屏生成教练点评（未配模型则给提示，不报错）
 }
 boot();

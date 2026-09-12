@@ -1,11 +1,14 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091215';
-import { DOMAINS, STATUS } from './data.js?v=2026091215';
-import * as PB from './persist-backend.js?v=2026091215';
-import * as CFG from './config.js?v=2026091215';
+import { $ } from './dom.js?v=2026091216';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091216';
+import * as PB from './persist-backend.js?v=2026091216';
+import * as CFG from './config.js?v=2026091216';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
+
+// 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
+export const APP_VERSION = '2026091216';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -53,7 +56,6 @@ export function notifyData() { if (_onData) { try { _onData(); } catch (e) {} } 
 // 整体替换（导入用）：进度 + 笔记
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
 export function resetProgress() { progress = {}; save(); }
-export function resetLearnings() { learnings = {}; saveLearnings(); }
 
 /* ---------- 学习笔记 / 苏格拉底对话记录 ---------- */
 // learnings[tid] = { note: string, updated: ISO|null, logs: [{t:ISO, role:'u'|'a', x:text}] }
@@ -75,13 +77,13 @@ export function appendLog(tid, role, text) {
 }
 
 /* ---------- 文件名（规范命名） ---------- */
-function progressFilename() {
+function nowParts() {
   const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `fde-study-progress-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;
+  return { y: d.getFullYear(), M: p(d.getMonth() + 1), D: p(d.getDate()), h: p(d.getHours()), m: p(d.getMinutes()), s: p(d.getSeconds()) };
 }
 function summaryFilename() {
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `fde-study-summary-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.md`;
+  const { y, M, D } = nowParts();
+  return `fde-study-summary-${y}${M}${D}.md`;
 }
 
 function triggerDownload(name, text, mime) {
@@ -93,44 +95,6 @@ function triggerDownload(name, text, mime) {
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   } catch (e) { /* 沙箱可能拦截下载，调用方会弹预览供复制 */ }
-}
-
-/* ---------- 导出进度 JSON（含笔记，便于机器同步/再导入） ---------- */
-export function exportProgress() {
-  const payload = {
-    meta: {
-      app: 'FDE-Study',
-      schema: 'fde-study/v2',
-      exportedAt: new Date().toISOString(),
-      count: Object.keys(progress).length,
-      statuses: { ok: '已掌握', mid: '在学中', todo: '未开始' }
-    },
-    progress, learnings
-  };
-  const text = JSON.stringify(payload, null, 2);
-  const name = progressFilename();
-  triggerDownload(name, text, 'application/json');
-  return { name, text };
-}
-
-/* ---------- 从 File 导入：解析并归一化（兼容裸对象与带 meta 对象），返回进度 + 笔记 ---------- */
-export function importProgress(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => {
-      try {
-        const obj = JSON.parse(r.result);
-        const data = (obj && typeof obj === 'object' && obj.progress && typeof obj.progress === 'object')
-          ? obj.progress
-          : (obj && typeof obj === 'object' ? obj : null);
-        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('结构不合法');
-        const lrn = (obj && typeof obj === 'object' && obj.learnings && typeof obj.learnings === 'object') ? obj.learnings : {};
-        resolve({ count: Object.keys(data).length, progress: data, learnings: lrn });
-      } catch (err) { reject(err); }
-    };
-    r.onerror = () => reject(r.error);
-    r.readAsText(file);
-  });
 }
 
 /* ---------- 学习总结（Markdown）：今日收获 / 当前进度 / 下次从哪开始 / 历史笔记 ---------- */
@@ -303,7 +267,7 @@ export function coachConversationDigest() {
   const coachTurns = log.filter(m => m.role === 'a').length;
   const covered = [];
   DOMAINS.forEach(d => d.topics.forEach(t => {
-    if (log.some(m => m.x && (m.x.includes(t.id) || m.x.includes(t.name)))) covered.push(t);
+    if (log.some(m => m.x && mentionsTopic(t, m.x))) covered.push(t);
   }));
   const exchanges = [];
   for (let i = 0; i < log.length - 1; i++) {
@@ -314,8 +278,8 @@ export function coachConversationDigest() {
 
 /* ---------- 对话导出：带样式 HTML / 不带样式纯文本 MD ---------- */
 function chatFilename(ext) {
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `fde-study-chat-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.${ext}`;
+  const { y, M, D } = nowParts();
+  return `fde-study-chat-${y}${M}${D}.${ext}`;
 }
 function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -464,7 +428,7 @@ export function exportSync() {
       app: 'FDE-Study',
       schema: 'fde-study-sync/v1',
       exportedAt: new Date().toISOString(),
-      version: '2026091215'
+      version: APP_VERSION
     },
     ...fullSnapshot()
   };

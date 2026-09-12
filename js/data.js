@@ -4,6 +4,24 @@
 export const STATUS = { todo: '未开始', mid: '在学中', ok: '已掌握' };
 export const STAT_CLASS = { todo: 's-todo', mid: 's-mid', ok: 's-ok' };
 
+// 精确判断一段文本是否"提到"某主题：避免子串误判（如 A.1 嵌在别的数里、短主题名巧合出现）。
+// id 用前后非数字/点的边界；名称按长度：≥4 字直接包含即可，短名也要求边界。
+export function mentionsTopic(t, text) {
+  if (!t || !text) return false;
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const idRe = new RegExp('(^|[^0-9.])' + esc(t.id) + '([^0-9.]|$)');
+  if (idRe.test(text)) return true;
+  if (t.name) {
+    if (t.name.length >= 4) return text.includes(t.name);   // 长名直接包含（几乎无误判）
+    if (/[A-Za-z0-9]/.test(t.name)) {                         // 短名且含字母/数字：要求词边界，避免被更长 alnum token 包含（如 api 命中 myapi）
+      const nameRe = new RegExp('(^|[^一-龥A-Za-z0-9])' + esc(t.name) + '([^一-龥A-Za-z0-9]|$)');
+      return nameRe.test(text);
+    }
+    return text.includes(t.name);                            // 短中文名：直接包含即可（中文无词边界，"自治"≠"治理"子串本就不同）
+  }
+  return false;
+}
+
 export const DOMAINS = [
   { id: 'A', name: 'AI 与生成式 AI 基础', weight: 12,
     src: '腾讯云 ADP FDE 10–15%；CCAR-F 隐含于各工程域',

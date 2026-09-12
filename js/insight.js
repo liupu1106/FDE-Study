@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState } from './store.js?v=2026091215';
-import { DOMAINS } from './data.js?v=2026091215';
-import { $ } from './dom.js?v=2026091215';
+import { progress, learnings, getCoachLog, getUIState } from './store.js?v=2026091216';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091216';
+import { $ } from './dom.js?v=2026091216';
 
 let aiText = '';
 let aiPending = false;
@@ -21,7 +21,7 @@ function sig(t) {
   const noteLen = note.length;
   const logs = (L.logs || []).length;
   // 在线教练对话里提到过该主题（按 id 或名称匹配，粗粒度但够用）
-  const coachMentions = getCoachLog().filter(c => c.x && (c.x.includes(t.id) || c.x.includes(t.name))).length;
+  const coachMentions = getCoachLog().filter(c => c.x && mentionsTopic(t, c.x)).length;
   return { st, noteLen, logs, coachMentions };
 }
 

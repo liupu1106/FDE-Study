@@ -1,13 +1,13 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091215';
-import { startSTT } from './voice.js?v=2026091215';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091215';
-import { callParams, isReady } from './config.js?v=2026091215';
-import { COACH_SYS } from './data.js?v=2026091215';
-import { assessCoach } from './assess.js?v=2026091215';
-import { analyze, learnerContext } from './insight.js?v=2026091215';
-import { $, $$ } from './dom.js?v=2026091215';
+import { toast, showExportModal } from './ui.js?v=2026091216';
+import { startSTT } from './voice.js?v=2026091216';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091216';
+import { callParams, isReady } from './config.js?v=2026091216';
+import { COACH_SYS } from './data.js?v=2026091216';
+import { scheduleSynthesis } from './assess.js?v=2026091216';
+import { analyze, learnerContext } from './insight.js?v=2026091216';
+import { $, $$ } from './dom.js?v=2026091216';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -100,8 +100,8 @@ async function coachSend() {
     const acc = await callLLMStream({ ...c, sys, msgs, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
     chatHistory = msgs.concat([{ role: 'assistant', content: acc }]);
     appendCoach('a', acc);
-    // 自动评估：根据本轮对话判断掌握度并实时更新八域雷达（不阻塞、不报错）
-    assessCoach(text + '\n' + acc).catch(() => {});
+    // 自动评估：合并到「单次合成」——防抖后由 scheduleSynthesis 一次 LLM 同时更新雷达 + 教练点评
+    scheduleSynthesis({ isCoach: true, transcript: text + '\n' + acc });
   } catch (e) {
     aBody.textContent = errMsg(e);
   } finally {
@@ -186,7 +186,7 @@ export function initCoach() {
       } }
     );
   });
-  // 注意：教练进度不再用手动表单填写——每轮对话后由 assessCoach 自动评估并实时更新八域雷达。
+  // 注意：教练进度不再用手动表单填写——每轮对话后由 scheduleSynthesis 自动评估并实时更新八域雷达。
 }
 
 // 恢复上次在线教练的可见对话（从 coachLog 重绘，并还原上下文用于续聊）
