@@ -1,8 +1,9 @@
 // ====== voice.js · 语音能力（浏览器原生 Web Speech + 可选 Whisper API） ======
 // 纠错复用全局模型配置（config.js 的 callParams / isReady），由调用方注入 correctFn，
 // 避免 voice.js 反向 import coach.js 造成循环依赖。
-import { toast } from './ui.js?v=2026091210';
-import { callParams, isReady, getSttCorrect, getSttCfg } from './config.js?v=2026091210';
+import { toast } from './ui.js?v=2026091211';
+import { callParams, isReady, getSttMode, getSttCfg } from './config.js?v=2026091211';
+import { localCorrect } from './correct.js?v=2026091211';
 
 // 语音识别纠错系统提示：只改同音/近音错别字与标点，保留原意与专业术语，不扩写不回答
 const CORRECT_SYS = `你是语音识别纠错器。用户刚用语音输入了一段话（以中文为主，可能夹杂英文专业术语，如 FDE、MCP、API、Agent、Anthropic、部署、评估、prompt、token）。
@@ -25,19 +26,34 @@ export function tts(text) {
   speechSynthesis.speak(u);
 }
 
-// 共享：语义纠错（需调用方注入 correctFn，且全局已配模型，且开关开启）
-async function runCorrect(raw, correctFn) {
-  if (correctFn && getSttCorrect() && isReady()) {
-    toast('🎙️ 语音识别校正中…');
+// 共享：语义纠错（两阶段，先本地秒回，AI 精修后台跑）
+// 入参 correctFn：大模型调用（与教练同签名，但支持 maxTokens/temperature/signal）。
+// 入参 onRefine：AI 精修完成后回调（用更准的结果原地替换），由调用方实现「不重复追加」。
+// 返回：本地纠错结果（立即给输入框，零等待）。
+function runCorrect(raw, correctFn, onRefine) {
+  const local = localCorrect(raw);
+  const mode = getSttMode();
+  if (mode === 'off') return raw;            // 完全关闭纠错
+  if (mode === 'local' || !correctFn || !isReady()) return local;  // 仅本地 / 未配模型 → 直接本地结果
+  // local+ai：后台 AI 精修，不阻塞
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 8000);   // 8s 熔断，超时保留本地结果
+  (async () => {
     try {
-      const fixed = await correctFn({ ...callParams(), sys: CORRECT_SYS, msgs: [{ role: 'user', content: raw }] });
-      return (fixed && fixed.trim()) ? fixed.trim() : raw;
-    } catch (e) {
-      toast('语音校正失败，已用原始识别结果');
-      return raw;
-    }
-  }
-  return raw;
+      const fixed = await correctFn({
+        ...callParams(),
+        sys: CORRECT_SYS,
+        msgs: [{ role: 'user', content: raw }],
+        maxTokens: Math.min(Math.ceil(raw.length * 1.3) + 24, 400),  // 纠错输出≈同长，收紧上限加速
+        temperature: 0,                                            // 确定性，少啰嗦
+        signal: ctrl.signal
+      });
+      const out = (fixed && fixed.trim()) ? fixed.trim() : raw;
+      if (out !== local && onRefine) onRefine(out);
+    } catch (e) { /* 保持本地结果，不提示 */ }
+    finally { clearTimeout(to); }
+  })();
+  return local;
 }
 
 // 录音状态（Whisper 路径用，支持点击再次停止）
@@ -88,7 +104,7 @@ async function startWhisper(onResult, btn, correctFn, opts, sc) {
       const data = await res.json();
       const raw = (data.text || '').trim();
       if (!raw) { toast('Whisper 未返回文本'); return; }
-      const fixed = await runCorrect(raw, correctFn);
+      const fixed = await runCorrect(raw, correctFn, opts.onRefine);
       onResult(fixed);
     } catch (e) {
       toast('Whisper 转写失败：' + e.message + (/CORS|Failed to fetch|load failed/i.test(e.message) ? '（多半跨域被拦，用本页「本地代理」把 Base 改为 http://localhost:8787）' : ''));
@@ -117,7 +133,7 @@ function startBrowser(onResult, btn, correctFn, opts, sc) {
   const finish = async txt => {
     if (finished) return; finished = true;
     stop();
-    const fixed = await runCorrect((txt || '').trim(), correctFn);
+    const fixed = await runCorrect((txt || '').trim(), correctFn, opts.onRefine);
     onResult(fixed);
   };
   r.onstart = () => { if (btn) btn.classList.add('recording'); if (liveEl) { liveEl.classList.add('show'); liveEl.textContent = '聆听中…'; } };

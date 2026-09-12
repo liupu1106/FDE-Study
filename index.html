@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091210">
+<link rel="stylesheet" href="css/styles.css?v=2026091211">
 </head>
 <body>
 <header class="top">
@@ -276,7 +276,14 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
       <div class="full"><label>Base URL（兼容 /v1，或 Anthropic /v1）</label><input id="cfgBase" placeholder="https://api.openai.com/v1"></div>
       <div class="full"><label>API Key（仅本机）</label><input id="cfgKey" type="password" placeholder="sk-..."></div>
       <div class="full"><label>系统提示（苏格拉底教练协议，可改）</label><textarea id="cfgSys"></textarea></div>
-      <div class="full cfg-check"><label><input type="checkbox" id="cfgSttCorrect"> 语音识别自动纠错（需已配置模型；修同音错别字与标点，专业术语原样保留）</label></div>
+      <div class="full cfg-stt"><label>语音识别纠错方式</label>
+        <select id="cfgSttMode">
+          <option value="local+ai">本地词典 + AI 精修（推荐：先秒回，AI 后台精修后替换）</option>
+          <option value="local">仅本地词典（秒回、离线，不调大模型）</option>
+          <option value="off">关闭纠错（用原始识别结果）</option>
+        </select>
+        <div class="stt-tip">本地词典秒修 FDE/MCP/API/Agent 等被音译的术语；AI 精修负责更细腻的同音错字，在后台跑不卡输入。</div>
+      </div>
       <div class="full cfg-stt">
         <div class="stt-title">🎤 语音识别引擎（STT）</div>
         <div class="stt-row"><label>识别引擎</label>
@@ -309,6 +316,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091210"></script>
+<script type="module" src="js/app.js?v=2026091211"></script>
 </body>
 </html>

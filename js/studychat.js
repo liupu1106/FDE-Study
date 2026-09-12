@@ -1,13 +1,13 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091210';
-import { callLLMStream, errMsg } from './coach.js?v=2026091210';
-import { callParams, isReady } from './config.js?v=2026091210';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091210';
-import { startSTT } from './voice.js?v=2026091210';
-import { toast } from './ui.js?v=2026091210';
-import { $, $$ } from './dom.js?v=2026091210';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091211';
+import { callLLMStream, errMsg } from './coach.js?v=2026091211';
+import { callParams, isReady } from './config.js?v=2026091211';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091211';
+import { startSTT } from './voice.js?v=2026091211';
+import { toast } from './ui.js?v=2026091211';
+import { $, $$ } from './dom.js?v=2026091211';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -96,7 +96,16 @@ function buildChat(tid, question, mountEl) {
   send.addEventListener('click', doSend);
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
   stop.addEventListener('click', () => { if (ctrls[tid]) ctrls[tid].abort(); });
-  mic.addEventListener('click', () => startSTT(t => { input.value = (input.value ? input.value + ' ' : '') + t; input.focus(); }, mic, callLLMStream, { liveEl: live }));
+  let lastVoice = '';
+  mic.addEventListener('click', () => startSTT(
+    t => { const base = input.value ? input.value + ' ' : ''; input.value = base + t; lastVoice = t; input.focus(); },
+    mic, callLLMStream,
+    { liveEl: live, onRefine: better => {
+        if (lastVoice && input.value.endsWith(lastVoice)) input.value = input.value.slice(0, input.value.length - lastVoice.length) + better;
+        else input.value = (input.value ? input.value + ' ' : '') + better;
+        lastVoice = better; input.focus();
+    } }
+  ));
   sum.addEventListener('click', () => {
     const c = cfg();
     if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }

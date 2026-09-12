@@ -1,28 +1,31 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { DOMAINS, STATUS } from './data.js?v=2026091210';
-import { toast } from './ui.js?v=2026091210';
-import { startSTT } from './voice.js?v=2026091210';
-import { progress, save, appendCoach, getCoachLog, setUIState } from './store.js?v=2026091210';
-import { renderStats } from './render.js?v=2026091210';
-import { callParams, isReady } from './config.js?v=2026091210';
-import { $, $$ } from './dom.js?v=2026091210';
+import { DOMAINS, STATUS } from './data.js?v=2026091211';
+import { toast } from './ui.js?v=2026091211';
+import { startSTT } from './voice.js?v=2026091211';
+import { progress, save, appendCoach, getCoachLog, setUIState } from './store.js?v=2026091211';
+import { renderStats } from './render.js?v=2026091211';
+import { callParams, isReady } from './config.js?v=2026091211';
+import { $, $$ } from './dom.js?v=2026091211';
 
 let chatHistory = [];
 let coachCtrl = null;
 
 /* ---------- 可复用：流式调用任意兼容端点（OpenAI / Anthropic） ---------- */
 // 调用方负责传入配置与消息；onDelta(累计文本) 实时回调；出错抛异常。
-export async function callLLMStream({ style, ver, key, base, model, sys, msgs, signal, onDelta }) {
+export async function callLLMStream({ style, ver, key, base, model, sys, msgs, signal, onDelta, maxTokens, temperature }) {
   let url, headers, body;
   if (style === 'anthropic') {
     url = base + '/messages';
     headers = { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': ver || '2023-06-01' };
-    body = { model, max_tokens: 2048, system: sys, messages: msgs.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content })), stream: true };
+    body = { model, max_tokens: (typeof maxTokens === 'number' ? maxTokens : 2048), system: sys, messages: msgs.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content })), stream: true };
   } else {
     url = base + '/chat/completions';
     headers = { 'content-type': 'application/json', 'authorization': 'Bearer ' + key };
-    body = { model, messages: [{ role: 'system', content: sys }, ...msgs], stream: true, temperature: 0.7 };
+    const b = { model, messages: [{ role: 'system', content: sys }, ...msgs], stream: true };
+    if (typeof temperature === 'number') b.temperature = temperature; else b.temperature = 0.7;
+    if (typeof maxTokens === 'number') b.max_tokens = maxTokens;
+    body = b;
   }
   const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
   if (!res.ok) { const t = await res.text().catch(() => ''); throw new Error('HTTP ' + res.status + ' ' + t.slice(0, 200)); }
@@ -130,12 +133,18 @@ export function initCoach() {
   $('#coachText').addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); coachSend(); }
   });
+  let lastVoice = '';
   $('#coachMic').addEventListener('click', () => {
-    startSTT(t => {
-      const ta = $('#coachText');
-      ta.value = (ta.value ? ta.value + ' ' : '') + t;
-      ta.focus();
-    }, $('#coachMic'), callLLMStream, { liveEl: $('#coachLive') });
+    startSTT(
+      t => { const ta = $('#coachText'); const base = ta.value ? ta.value + ' ' : ''; ta.value = base + t; lastVoice = t; ta.focus(); },
+      $('#coachMic'), callLLMStream,
+      { liveEl: $('#coachLive'), onRefine: better => {
+          const ta = $('#coachText');
+          if (lastVoice && ta.value.endsWith(lastVoice)) ta.value = ta.value.slice(0, ta.value.length - lastVoice.length) + better;
+          else ta.value = (ta.value ? ta.value + ' ' : '') + better;
+          lastVoice = better; ta.focus();
+      } }
+    );
   });
   // 边聊边记录进度：写进与八域地图同一份 progress
   $('#cpSave').addEventListener('click', () => {

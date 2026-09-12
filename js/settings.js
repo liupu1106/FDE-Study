@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
 // 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091210';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttCorrect, setSttCorrect, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091210';
-import { toast } from './ui.js?v=2026091210';
-import { $ } from './dom.js?v=2026091210';
+import { VENDORS, MODELS } from './data.js?v=2026091211';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttMode, setSttMode, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091211';
+import { toast } from './ui.js?v=2026091211';
+import { $ } from './dom.js?v=2026091211';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -44,7 +44,7 @@ function syncForm() {
   $('#cfgBase').value = c.base || '';
   $('#cfgKey').value = c.key || '';
   $('#cfgSys').value = c.sys || '';
-  const sc = $('#cfgSttCorrect'); if (sc) sc.checked = getSttCorrect();
+  const sc = $('#cfgSttMode'); if (sc) sc.value = getSttMode();
   // STT 引擎设置
   const st = getSttCfg();
   $('#cfgSttProvider').value = st.provider;
@@ -99,10 +99,10 @@ function saveForm() {
     sttBase: $('#cfgSttBase').value.trim(),
     sttModel: $('#cfgSttModel').value.trim() || 'whisper-1'
   });
+  setSttMode($('#cfgSttMode').value);
   // 厂商切换后 style/ver 也要跟着走（用户可能手改了 vendor 但没触发 change）
   const p = vendorPreset($('#cfgVendor').value);
   if (p) setCfg({ style: p.style, ver: p.ver });
-  setSttCorrect($('#cfgSttCorrect').checked);
   updateBadge();
   toast('已保存全局模型配置（自学 / 自测 / 教练 共用）');
   closeSettings();

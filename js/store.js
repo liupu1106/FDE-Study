@@ -1,7 +1,7 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091210';
-import { DOMAINS, STATUS } from './data.js?v=2026091210';
-import * as PB from './persist-backend.js?v=2026091210';
+import { $ } from './dom.js?v=2026091211';
+import { DOMAINS, STATUS } from './data.js?v=2026091211';
+import * as PB from './persist-backend.js?v=2026091211';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));

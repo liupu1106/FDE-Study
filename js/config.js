@@ -1,11 +1,11 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091210';
-import * as PB from './persist-backend.js?v=2026091210';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091211';
+import * as PB from './persist-backend.js?v=2026091211';
 
-// 注册到后端持久化层：模型配置 + 纠错开关随进度一起落盘
-PB.registerProvider(() => ({ cfg, sttCorrect }));
+// 注册到后端持久化层：模型配置 + 纠错方式随进度一起落盘
+PB.registerProvider(() => ({ cfg, sttMode }));
 
 const KEY = 'fde-llm-cfg-v1';
 const DEFAULT_VENDOR = 'deepseek';
@@ -70,20 +70,23 @@ export function callParams() {
   };
 }
 
-// ===== 语音识别自动纠错开关 =====
-// 默认开启；需用户在「⚙️ 模型设置」配好模型才真正生效（见 voice.startSTT）。
-const STT_KEY = 'fde-stt-correct-v1';
-let sttCorrect = loadStt();
-function loadStt() {
-  try { const v = localStorage.getItem(STT_KEY); return v === null ? true : v !== '0'; }
-  catch (e) { return true; }
+// ===== 语音识别纠错方式 =====
+// 'off' 关闭 | 'local' 仅本地词典（秒回、离线） | 'local+ai' 本地词典 + AI 精修（后台）
+// 默认 local+ai：本地词典先秒回，AI 精修在后台跑，到了原地替换。
+const STT_MODE_KEY = 'fde-stt-mode-v1';
+const STT_MODES = ['off', 'local', 'local+ai'];
+const STT_MODE_DEFAULT = 'local+ai';
+let sttMode = loadSttMode();
+function loadSttMode() {
+  try { const v = localStorage.getItem(STT_MODE_KEY); return STT_MODES.includes(v) ? v : STT_MODE_DEFAULT; }
+  catch (e) { return STT_MODE_DEFAULT; }
 }
-export function getSttCorrect() { return sttCorrect; }
-export function setSttCorrect(v) {
-  sttCorrect = !!v;
-  try { localStorage.setItem(STT_KEY, sttCorrect ? '1' : '0'); } catch (e) {}
+export function getSttMode() { return sttMode; }
+export function setSttMode(m) {
+  sttMode = STT_MODES.includes(m) ? m : STT_MODE_DEFAULT;
+  try { localStorage.setItem(STT_MODE_KEY, sttMode); } catch (e) {}
   PB.pushState();
-  return sttCorrect;
+  return sttMode;
 }
 
 // ===== 语音识别引擎配置 =====
@@ -119,7 +122,7 @@ export function buildConfigFile() {
       lang: c.sttLang,
       model: c.sttModel,
       base: c.sttBase,
-      autoCorrect: getSttCorrect()
+      correctMode: getSttMode()
     }
   };
 }
@@ -143,7 +146,9 @@ export function applyConfigFile(obj) {
   });
   const p = vendorPreset(vendor);
   if (p) setCfg({ style: p.style, ver: p.ver });
-  setSttCorrect(stt.autoCorrect !== false);
+  // 纠错方式：优先读 correctMode；兼容旧版 autoCorrect 布尔
+  if (typeof stt.correctMode === 'string' && STT_MODES.includes(stt.correctMode)) setSttMode(stt.correctMode);
+  else if (typeof stt.autoCorrect === 'boolean') setSttMode(stt.autoCorrect ? 'local+ai' : 'off');
   return getCfg();
 }
 
@@ -153,9 +158,9 @@ export function initBackendHydrate() {
   if (!st || !st.cfg || typeof st.cfg !== 'object') return false;
   cfg = Object.assign(defaults(), st.cfg);
   persist();
-  if (typeof st.sttCorrect === 'boolean') {
-    sttCorrect = st.sttCorrect;
-    try { localStorage.setItem(STT_KEY, sttCorrect ? '1' : '0'); } catch (e) {}
+  if (typeof st.sttMode === 'string' && STT_MODES.includes(st.sttMode)) {
+    sttMode = st.sttMode;
+    try { localStorage.setItem(STT_MODE_KEY, sttMode); } catch (e) {}
   }
   return true;
 }

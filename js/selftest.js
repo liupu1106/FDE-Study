@@ -1,12 +1,12 @@
 // ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
-import { DOMAINS } from './data.js?v=2026091210';
-import { progress, save, setUIState } from './store.js?v=2026091210';
-import { renderDomains, markStatus } from './render.js?v=2026091210';
-import { tts, startSTT } from './voice.js?v=2026091210';
-import { mountTestChat } from './studychat.js?v=2026091210';
-import { callLLMStream } from './coach.js?v=2026091210';
-import { toast } from './ui.js?v=2026091210';
-import { $, $$ } from './dom.js?v=2026091210';
+import { DOMAINS } from './data.js?v=2026091211';
+import { progress, save, setUIState } from './store.js?v=2026091211';
+import { renderDomains, markStatus } from './render.js?v=2026091211';
+import { tts, startSTT } from './voice.js?v=2026091211';
+import { mountTestChat } from './studychat.js?v=2026091211';
+import { callLLMStream } from './coach.js?v=2026091211';
+import { toast } from './ui.js?v=2026091211';
+import { $, $$ } from './dom.js?v=2026091211';
 
 let testDomain = null;
 let testQueue = [];
@@ -93,10 +93,16 @@ export function initSelfTest() {
     if (it) tts(`自测题：${it.q}`);
   });
 
+  let lastVoice = '';
   $('#testMic').addEventListener('click', () => {
-    startSTT(text => {
-      $('#testHint').textContent = '🎤 你的语音作答：「' + text + '」\n（自评时参考这段话：能流畅讲清=我会了；卡壳=还不太会；开不了口=完全不会）';
-      $('#testHint').className = 'test-hint show';
-    }, $('#testMic'), callLLMStream, { liveEl: $('#testLive') });
+    startSTT(
+      text => { lastVoice = text; renderVoiceAnswer(text); },
+      $('#testMic'), callLLMStream,
+      { liveEl: $('#testLive'), onRefine: better => { lastVoice = better; renderVoiceAnswer(better); } }
+    );
   });
+  function renderVoiceAnswer(text) {
+    $('#testHint').textContent = '🎤 你的语音作答：「' + text + '」\n（自评时参考这段话：能流畅讲清=我会了；卡壳=还不太会；开不了口=完全不会）';
+    $('#testHint').className = 'test-hint show';
+  }
 }
