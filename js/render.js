@@ -1,16 +1,44 @@
 // ====== render.js · 八域课程地图 / 进度环 / 雷达图 / 过滤高亮 ======
-import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091125';
-import { progress, save } from './store.js?v=2026091125';
-import { tts } from './voice.js?v=2026091125';
-import { toast } from './ui.js?v=2026091125';
-import { toggleTopicChat, mountTopicChat } from './studychat.js?v=2026091125';
-import { $, $$ } from './dom.js?v=2026091125';
+import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091209';
+import { progress, save, getUIState, setUIState } from './store.js?v=2026091209';
+import { tts } from './voice.js?v=2026091209';
+import { toast } from './ui.js?v=2026091209';
+import { toggleTopicChat, mountTopicChat } from './studychat.js?v=2026091209';
+import { $, $$ } from './dom.js?v=2026091209';
 
 /* ---------- 过滤 / 搜索状态 ---------- */
 let curFilter = 'all';
 let curSearch = '';
 export function setFilter(f) { curFilter = f; }
 export function setSearch(s) { curSearch = s; }
+
+/* ---------- 持久化「展开到哪」与「哪些对话开着」 ---------- */
+function persistOpen() {
+  const openDomains = $$('.domain.open').map(e => e.dataset.domain);
+  const openTopics = $$('.topic.open').map(e => e.dataset.tid);
+  const openTopicChats = $$('.topic .tchat')
+    .filter(c => c.style.display !== 'none' && c.dataset.built === '1')
+    .map(c => c.closest('.topic').dataset.tid);
+  setUIState({ openDomains, openTopics, openTopicChats });
+}
+// 恢复上次展开/打开的对话（在 renderDomains 之后调用）
+export function restoreOpenState(ui) {
+  if (!ui) return;
+  (ui.openDomains || []).forEach(id => {
+    const el = document.querySelector('.domain[data-domain="' + id + '"]');
+    if (el) el.classList.add('open');
+  });
+  (ui.openTopics || []).forEach(tid => {
+    const el = document.querySelector('.topic[data-tid="' + tid + '"]');
+    if (el) el.classList.add('open');
+  });
+  applyFilters();
+  applyHilite();
+  (ui.openTopicChats || []).forEach(tid => {
+    const el = document.querySelector('.topic[data-tid="' + tid + '"] .tchat');
+    if (el) { el.closest('.topic').classList.add('open'); toggleTopicChat(tid, el); }
+  });
+}
 
 export function applyFilters() {
   $$('.domain').forEach(el => {
@@ -101,7 +129,7 @@ export function renderDomains() {
           </div>
           <div class="tchat" data-tchat style="display:none"></div>
         </div>`;
-      $('.trow', tEl).addEventListener('click', () => tEl.classList.toggle('open'));
+      $('.trow', tEl).addEventListener('click', () => { tEl.classList.toggle('open'); persistOpen(); });
       $('[data-ref]', tEl).addEventListener('click', e => {
         e.stopPropagation();
         const rb = $('.refbody', tEl);
@@ -114,6 +142,7 @@ export function renderDomains() {
       $('[data-chat]', tEl).addEventListener('click', e => {
         e.stopPropagation();
         toggleTopicChat(t.id, $('.tchat', tEl));
+        persistOpen();
       });
       $('[data-note]', tEl).addEventListener('click', e => {
         e.stopPropagation();
@@ -128,7 +157,7 @@ export function renderDomains() {
       }));
       tWrap.appendChild(tEl);
     });
-    $('.dhead', el).addEventListener('click', () => el.classList.toggle('open'));
+    $('.dhead', el).addEventListener('click', () => { el.classList.toggle('open'); persistOpen(); });
     wrap.appendChild(el);
     if (openD.has(d.id)) el.classList.add('open');
   });

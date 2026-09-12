@@ -1,12 +1,12 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { DOMAINS, STATUS } from './data.js?v=2026091125';
-import { toast } from './ui.js?v=2026091125';
-import { startSTT } from './voice.js?v=2026091125';
-import { progress, save, appendCoach } from './store.js?v=2026091125';
-import { renderStats } from './render.js?v=2026091125';
-import { callParams, isReady } from './config.js?v=2026091125';
-import { $, $$ } from './dom.js?v=2026091125';
+import { DOMAINS, STATUS } from './data.js?v=2026091209';
+import { toast } from './ui.js?v=2026091209';
+import { startSTT } from './voice.js?v=2026091209';
+import { progress, save, appendCoach, getCoachLog, setUIState } from './store.js?v=2026091209';
+import { renderStats } from './render.js?v=2026091209';
+import { callParams, isReady } from './config.js?v=2026091209';
+import { $, $$ } from './dom.js?v=2026091209';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -101,6 +101,7 @@ async function coachSend() {
   if (!text) return;
   pushMsg('u', text);
   appendCoach('u', text);
+  setUIState({ coachOpen: true });
   $('#coachText').value = '';
   const msgs = chatHistory.slice();
   msgs.push({ role: 'user', content: text });
@@ -146,4 +147,15 @@ export function initCoach() {
     renderStats();
     toast(`已记录 ${tid} → ${STATUS[st]}`);
   });
+}
+
+// 恢复上次在线教练的可见对话（从 coachLog 重绘，并还原上下文用于续聊）
+export function restoreCoachView() {
+  const log = getCoachLog();
+  if (!log.length) return;
+  chatHistory = log.map(e => ({ role: e.role === 'u' ? 'user' : 'assistant', content: e.x }));
+  const box = $('#chat');
+  if (!box) return;
+  box.innerHTML = '';
+  log.forEach(m => pushMsg(m.role, m.x));
 }

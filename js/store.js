@@ -1,12 +1,36 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091125';
-import { DOMAINS, STATUS } from './data.js?v=2026091125';
+import { $ } from './dom.js?v=2026091209';
+import { DOMAINS, STATUS } from './data.js?v=2026091209';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
 
 export let progress = load();
 export let learnings = loadLearnings();
+
+/* ---------- 界面/会话状态（用于「接上上次进度」自动续学，与学习数据分开存） ----------
+   uiState = {
+     mode,            // 'study' | 'coach'  当前模式
+     goal,            // 目标段 id
+     filter,          // 状态过滤 'all'|'todo'|'mid'|'ok'
+     openDomains,     // 已展开的能力域 id 列表
+     openTopics,      // 已展开的主题 tid 列表
+     openTopicChats,  // 已打开「💬 AI 对话」的主题 tid 列表
+     selfTest,        // { domainId, idx, queue } 自测进度（queue 为抽题顺序，保证续接同一题）
+     coachOpen,       // 是否曾在线教练并产生了对话
+     lastTs           // 最近一次变更时间
+   }
+*/
+const UISTATE_KEY = 'fde-study-ui-v1';
+let uiState = loadUIState();
+function loadUIState() { try { return JSON.parse(localStorage.getItem(UISTATE_KEY)) || {}; } catch (e) { return {}; } }
+export function getUIState() { return uiState; }
+export function setUIState(patch) {
+  if (patch && typeof patch === 'object') Object.assign(uiState, patch);
+  uiState.lastTs = new Date().toISOString();
+  try { localStorage.setItem(UISTATE_KEY, JSON.stringify(uiState)); } catch (e) {}
+}
+export function clearUIState() { uiState = {}; try { localStorage.removeItem(UISTATE_KEY); } catch (e) {} }
 
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function loadLearnings() { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { return {}; } }

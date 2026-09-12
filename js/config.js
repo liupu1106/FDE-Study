@@ -1,7 +1,7 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091125';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091209';
 
 const KEY = 'fde-llm-cfg-v1';
 const DEFAULT_VENDOR = 'deepseek';
