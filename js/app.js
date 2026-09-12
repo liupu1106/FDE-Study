@@ -1,15 +1,15 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091214';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091214';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091214';
-import { initCoach, restoreCoachView, callLLMStream } from './coach.js?v=2026091214';
-import { initSettings, refreshSettings } from './settings.js?v=2026091214';
-import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091214';
-import { renderImpactRing } from './diagrams.js?v=2026091214';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091214';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091214';
-import { refreshInsight, setAISummary, setAIPending, analyze } from './insight.js?v=2026091214';
-import { $, $$ } from './dom.js?v=2026091214';
+import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091215';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091215';
+import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091215';
+import { initCoach, restoreCoachView, callLLMStream } from './coach.js?v=2026091215';
+import { initSettings, refreshSettings } from './settings.js?v=2026091215';
+import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091215';
+import { renderImpactRing } from './diagrams.js?v=2026091215';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091215';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091215';
+import { refreshInsight, setAISummary, setAIPending, analyze } from './insight.js?v=2026091215';
+import { $, $$ } from './dom.js?v=2026091215';
 
 /* ---------- 实时学习反馈：AI 教练点评（两段式——面板秒出，后台用模型生成点评） ---------- */
 let aiTimer = null;

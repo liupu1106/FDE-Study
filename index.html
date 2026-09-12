@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091214">
+<link rel="stylesheet" href="css/styles.css?v=2026091215">
 </head>
 <body>
 <header class="top">
@@ -219,6 +219,16 @@
         <div class="cfg-summary" id="cfgSummary"></div>
         <button class="btn" id="coachOpenCfg">⚙️ 打开全局模型设置</button>
       </div>
+      <div class="coach-tools">
+        <button class="btn mini" id="coachSummarizeBtn">📝 生成对话总结</button>
+        <button class="btn mini" id="coachExportHtmlBtn">⬇️ 导出(样式)</button>
+        <button class="btn mini" id="coachExportMdBtn">⬇️ 导出(文本)</button>
+        <span id="coachSumPending" class="mini-pending" style="display:none">生成中…</span>
+      </div>
+      <div class="coach-summary" id="coachSummaryBox" style="display:none">
+        <h4>🤖 教练对话总结（AI 生成 · 会带入「导出学习总结」）</h4>
+        <div id="coachSummaryText"></div>
+      </div>
       <div class="chat" id="chat"></div>
       <div class="coach-input">
         <button class="mic" id="coachMic" title="语音输入（点我说话）" aria-label="语音输入">
@@ -352,6 +362,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091214"></script>
+<script type="module" src="js/app.js?v=2026091215"></script>
 </body>
 </html>

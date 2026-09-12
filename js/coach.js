@@ -1,11 +1,13 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast } from './ui.js?v=2026091214';
-import { startSTT } from './voice.js?v=2026091214';
-import { appendCoach, getCoachLog, setUIState } from './store.js?v=2026091214';
-import { callParams, isReady } from './config.js?v=2026091214';
-import { assessCoach } from './assess.js?v=2026091214';
-import { $, $$ } from './dom.js?v=2026091214';
+import { toast, showExportModal } from './ui.js?v=2026091215';
+import { startSTT } from './voice.js?v=2026091215';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091215';
+import { callParams, isReady } from './config.js?v=2026091215';
+import { COACH_SYS } from './data.js?v=2026091215';
+import { assessCoach } from './assess.js?v=2026091215';
+import { analyze, learnerContext } from './insight.js?v=2026091215';
+import { $, $$ } from './dom.js?v=2026091215';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -89,11 +91,13 @@ async function coachSend() {
   $('#coachText').value = '';
   const msgs = chatHistory.slice();
   msgs.push({ role: 'user', content: text });
+  // 自适应：把学习者当前画像（进度 / 目标 / 薄弱区）注入系统提示，让教练据此调整提问
+  const sys = (c.sys || '').trim() + '\n\n' + learnerContext();
   const aBody = pushMsg('a', '');
   coachCtrl = new AbortController();
   $('#coachStop').style.display = '';
   try {
-    const acc = await callLLMStream({ ...c, msgs, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
+    const acc = await callLLMStream({ ...c, sys, msgs, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
     chatHistory = msgs.concat([{ role: 'assistant', content: acc }]);
     appendCoach('a', acc);
     // 自动评估：根据本轮对话判断掌握度并实时更新八域雷达（不阻塞、不报错）
@@ -106,6 +110,48 @@ async function coachSend() {
   }
 }
 
+// 生成教练对话总结（AI）：基于完整教练对话 + 当前薄弱区，流式输出并持久化，供「导出学习总结」引用
+async function coachSummarize() {
+  if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
+  const log = getCoachLog();
+  if (!log.length) { toast('还没有教练对话可总结'); return; }
+  const transcript = log.map(m => (m.role === 'u' ? '我' : '教练') + '：' + m.x).join('\n');
+  const a = analyze();
+  const weakList = a.weak.map(x => `${x.t.id} ${x.t.name}`);
+  const box = $('#coachSummaryBox');
+  const textEl = $('#coachSummaryText');
+  if (box) box.style.display = 'block';
+  const pend = $('#coachSumPending'); if (pend) pend.style.display = 'inline';
+  const sys = COACH_SYS + `
+请把下面这段「在线教练对话记录」整理成一份中文学习梳理，控制在 220 字内，结构如下（用标题，不要列太多条）：
+## 本次覆盖的主题
+（列出对话中实际涉及的 FDE 主题 id+名称；若都是泛聊则写"综合问答"）
+## 学懂了
+（学习者已讲清、能用的点）
+## 还模糊 / 待补
+（仍有混淆、答非所问、或"会了没沉淀"的点；结合其当前进度里薄弱主题：${weakList.join('、') || '无'}）
+## 下一步建议
+（1–2 条最该做的动作）
+只输出梳理本身，不寒暄。`;
+  const c = callParams();
+  const old = textEl ? textEl.innerHTML : '';
+  if (textEl) textEl.textContent = '生成中…';
+  try {
+    const acc = await callLLMStream({
+      ...c, sys,
+      msgs: [{ role: 'user', content: transcript }],
+      onDelta: t => { if (textEl) textEl.textContent = t; }
+    });
+    setCoachSummary(acc.trim());
+    toast('已生成教练对话总结（导学习总结时会带上）');
+  } catch (e) {
+    if (textEl) textEl.textContent = old || '';
+    toast(errMsg(e));
+  } finally {
+    if (pend) pend.style.display = 'none';
+  }
+}
+
 function coachStop() { if (coachCtrl) coachCtrl.abort(); }
 
 // 初始化在线教练（app 启动时调用）
@@ -114,6 +160,18 @@ export function initCoach() {
   $('#coachStop').addEventListener('click', coachStop);
   $('#coachText').addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); coachSend(); }
+  });
+  // 教练面板：AI 总结 + 仅教练对话导出
+  $('#coachSummarizeBtn')?.addEventListener('click', () => coachSummarize());
+  $('#coachExportHtmlBtn')?.addEventListener('click', () => {
+    const { name, text } = exportCoachHTML();
+    toast('已生成教练对话（带样式）' + name);
+    showExportModal(name, text, 'text/html');
+  });
+  $('#coachExportMdBtn')?.addEventListener('click', () => {
+    const { name, text } = exportCoachMD();
+    toast('已生成教练对话（纯文本）' + name);
+    showExportModal(name, text, 'text/markdown');
   });
   let lastVoice = '';
   $('#coachMic').addEventListener('click', () => {

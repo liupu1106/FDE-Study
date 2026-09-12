@@ -1,14 +1,15 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091214';
-import { callLLMStream, errMsg } from './coach.js?v=2026091214';
-import { callParams, isReady } from './config.js?v=2026091214';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091214';
-import { startSTT } from './voice.js?v=2026091214';
-import { toast } from './ui.js?v=2026091214';
-import { assessTopic } from './assess.js?v=2026091214';
-import { $, $$ } from './dom.js?v=2026091214';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091215';
+import { callLLMStream, errMsg } from './coach.js?v=2026091215';
+import { callParams, isReady } from './config.js?v=2026091215';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091215';
+import { startSTT } from './voice.js?v=2026091215';
+import { toast } from './ui.js?v=2026091215';
+import { assessTopic } from './assess.js?v=2026091215';
+import { learnerContext } from './insight.js?v=2026091215';
+import { $, $$ } from './dom.js?v=2026091215';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -22,13 +23,14 @@ function topicMeta(tid) {
 // 把主题上下文注入苏格拉底系统提示
 function contextSys(tid, question) {
   const m = topicMeta(tid);
-  if (!m) return COACH_SYS;
+  if (!m) return COACH_SYS + '\n\n' + learnerContext();
   const { d, t } = m;
   let s = COACH_SYS + '\n\n现在请围绕【' + tid + ' ' + t.name + '】用苏格拉底式引导学习者。';
   s += '\n该主题学习目标：' + t.goal;
   s += '\n该主题自测题：' + t.q.join(' / ');
   if (question) s += '\n当前正在讨论的自测题：' + question;
   s += '\n要求：先问学习者已知什么，再追问引导他自己讲出来；不直接给标准答案；讲偏了先点出差异再用类比纠正；涉及技术/安全/合规/生产建议时提醒需查证官方最新文档。';
+  s += '\n\n' + learnerContext();   // 自适应：按学习者整体进度/薄弱区调整本主题的提问深度
   return s;
 }
 

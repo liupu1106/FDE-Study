@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog } from './store.js?v=2026091214';
-import { DOMAINS } from './data.js?v=2026091214';
-import { $ } from './dom.js?v=2026091214';
+import { progress, learnings, getCoachLog, getUIState } from './store.js?v=2026091215';
+import { DOMAINS } from './data.js?v=2026091215';
+import { $ } from './dom.js?v=2026091215';
 
 let aiText = '';
 let aiPending = false;
@@ -137,4 +137,26 @@ export function renderInsight() {
 // 实时刷新入口：供 store 的数据变更通知调用
 export function refreshInsight() {
   if (document.getElementById('fbGood')) renderInsight();
+}
+
+// 学习者画像上下文：基于实时进度 + 目标 + 薄弱区，生成供教练"自适应调整提问"的画像与引导原则。
+// 由教练对话（coach.js）与主题苏格拉底对话（studychat.js）注入系统提示，使提问贴合用户实际掌握情况。
+export function learnerContext() {
+  const a = analyze();
+  const ui = (typeof getUIState === 'function') ? (getUIState() || {}) : {};
+  const goalMap = { deliver: '现场交付能力', tencent: '腾讯云 FDE 认证', anthropic: 'Anthropic 系面试' };
+  const goal = goalMap[ui.goal] || '通用 FDE 能力提升';
+  const okList = a.good.map(x => `${x.t.id} ${x.t.name}`);
+  const weakList = a.weak.slice(0, 8).map(x => `${x.t.id} ${x.t.name}`);
+  const lines = [];
+  lines.push('【学习者当前画像 · 用于调整你的提问，不要念出来】');
+  lines.push('· 目标侧重：' + goal);
+  lines.push('· 已扎实（有笔记/讨论证据）：' + (okList.join('、') || '暂无明显扎实主题'));
+  lines.push('· 薄弱待增强（共 ' + a.weak.length + ' 个）：' + (weakList.join('、') || '暂无明显薄弱主题'));
+  lines.push('· "会了没沉淀"：' + a.shallowCount + ' 个（已标"已掌握"但没笔记没讨论，需逼出他自己的话）');
+  lines.push('【自适应引导原则】');
+  lines.push('· 用户没指定主题时，优先围绕薄弱主题追问，把"会了没沉淀"的逼出总结；已扎实的不要重复基础，直接考盲区或做综合串联。');
+  lines.push('· 用户说"讲一遍 XX"时，先确认他已知多少，再在其基础上搭，不从头灌。');
+  lines.push('· 每次讲完用 1–2 个追问检查，没懂就换讲法 / 类比 / 例子。');
+  return lines.join('\n');
 }

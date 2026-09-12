@@ -1,8 +1,8 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091214';
-import { DOMAINS, STATUS } from './data.js?v=2026091214';
-import * as PB from './persist-backend.js?v=2026091214';
-import * as CFG from './config.js?v=2026091214';
+import { $ } from './dom.js?v=2026091215';
+import { DOMAINS, STATUS } from './data.js?v=2026091215';
+import * as PB from './persist-backend.js?v=2026091215';
+import * as CFG from './config.js?v=2026091215';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
@@ -226,6 +226,26 @@ export function buildSummary() {
     L.push('');
   });
 
+  // 五、在线教练对话梳理（覆盖的主题 / 学懂 / 模糊 / AI 总结 / 关键问答）
+  L.push(`## 五、在线教练对话梳理\n`);
+  const dig = coachConversationDigest();
+  if (!dig) {
+    L.push(`（暂无在线教练对话记录。在「🤖 在线教练」里和教练聊过，这里会出现对话梳理——覆盖的主题、你学懂/还模糊的点、以及 AI 生成的对话总结，便于复盘与导出。)\n`);
+  } else {
+    L.push(`共 ${dig.userTurns} 轮你的提问、${dig.coachTurns} 轮教练回复。本次（含历史）对话覆盖到 ${dig.covered.length} 个 FDE 主题：${dig.covered.map(t => `${t.id} ${t.name}`).join('、') || '（未识别到具体主题，多为综合问答）'}。\n`);
+    const cs = getCoachSummary();
+    if (cs) {
+      L.push(`### 教练对话 AI 总结\n`);
+      L.push(cs.trim() + '\n');
+    }
+    L.push(`### 关键问答节选（最近 ${Math.min(dig.exchanges.length, 10)} 组）\n`);
+    if (!dig.exchanges.length) L.push(`（对话多为连续发言，未配对出"我提问→教练答"结构，可导出完整教练对话查看。）\n`);
+    else dig.exchanges.slice(-10).forEach((ex, i) => {
+      L.push(`${i + 1}. **我：** ${ex.q.replace(/\n+/g, ' ')}\n   **教练：** ${ex.a.replace(/\n+/g, ' ')}\n`);
+    });
+    L.push('');
+  }
+
   return L.join('\n');
 }
 
@@ -270,6 +290,28 @@ export function appendCoach(role, text) {
 }
 export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} PB.pushState(); }
 
+/* ---------- 在线教练对话 AI 总结（持久化，供「导出学习总结」引用） ---------- */
+const COACH_SUM_KEY = 'fde-study-coach-summary-v1';
+export function setCoachSummary(text) { try { localStorage.setItem(COACH_SUM_KEY, text || ''); } catch (e) {} }
+export function getCoachSummary() { try { return localStorage.getItem(COACH_SUM_KEY) || ''; } catch (e) { return ''; } }
+
+// 在线教练对话梳理：覆盖的主题 / 问答对（供 buildSummary 与导出使用）
+export function coachConversationDigest() {
+  const log = getCoachLog();
+  if (!log.length) return null;
+  const userTurns = log.filter(m => m.role === 'u').length;
+  const coachTurns = log.filter(m => m.role === 'a').length;
+  const covered = [];
+  DOMAINS.forEach(d => d.topics.forEach(t => {
+    if (log.some(m => m.x && (m.x.includes(t.id) || m.x.includes(t.name)))) covered.push(t);
+  }));
+  const exchanges = [];
+  for (let i = 0; i < log.length - 1; i++) {
+    if (log[i].role === 'u' && log[i + 1].role === 'a') exchanges.push({ q: log[i].x, a: log[i + 1].x });
+  }
+  return { total: log.length, userTurns, coachTurns, covered, exchanges };
+}
+
 /* ---------- 对话导出：带样式 HTML / 不带样式纯文本 MD ---------- */
 function chatFilename(ext) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -288,10 +330,13 @@ function allChatSections() {
   }));
   return secs;
 }
+// 仅在线教练对话（教练面板导出用）
+function coachSectionOnly() {
+  return coachLog.length ? [{ title: '在线教练对话', logs: coachLog }] : [];
+}
 
 // 带样式 HTML（自包含，内联 CSS，可直接打开/打印）
-export function exportChatHTML() {
-  const secs = allChatSections();
+function buildChatHTML(secs) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const dateStr = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   let h = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -321,14 +366,11 @@ export function exportChatHTML() {
     h += '</section>';
   });
   h += '</body></html>';
-  const name = chatFilename('html');
-  triggerDownload(name, h, 'text/html');
-  return { name, text: h };
+  return h;
 }
 
 // 不带样式纯文本（Markdown）：你 / 教练 用 **我：** / **教练：** 明确区分
-export function exportChatMD() {
-  const secs = allChatSections();
+function buildChatMD(secs) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const dateStr = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   let m = `# FDE 学习对话记录 · ${dateStr}\n\n`;
@@ -338,9 +380,34 @@ export function exportChatMD() {
     s.logs.forEach(l => { m += `- **${l.role === 'u' ? '我' : '教练'}：** ${l.x.replace(/\n+/g, ' ')}\n`; });
     m += '\n';
   });
+  return m;
+}
+
+export function exportChatHTML() {
+  const text = buildChatHTML(allChatSections());
+  const name = chatFilename('html');
+  triggerDownload(name, text, 'text/html');
+  return { name, text };
+}
+export function exportChatMD() {
+  const text = buildChatMD(allChatSections());
   const name = chatFilename('md');
-  triggerDownload(name, m, 'text/markdown');
-  return { name, text: m };
+  triggerDownload(name, text, 'text/markdown');
+  return { name, text };
+}
+
+// 仅在线教练对话的导出（教练面板专用）
+export function exportCoachHTML() {
+  const text = buildChatHTML(coachSectionOnly());
+  const name = chatFilename('html');
+  triggerDownload(name, text, 'text/html');
+  return { name, text };
+}
+export function exportCoachMD() {
+  const text = buildChatMD(coachSectionOnly());
+  const name = chatFilename('md');
+  triggerDownload(name, text, 'text/markdown');
+  return { name, text };
 }
 
 /* ---------- 主题（明暗） ---------- */
@@ -397,7 +464,7 @@ export function exportSync() {
       app: 'FDE-Study',
       schema: 'fde-study-sync/v1',
       exportedAt: new Date().toISOString(),
-      version: '2026091214'
+      version: '2026091215'
     },
     ...fullSnapshot()
   };
