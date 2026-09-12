@@ -1,12 +1,11 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { DOMAINS, STATUS } from './data.js?v=2026091211';
-import { toast } from './ui.js?v=2026091211';
-import { startSTT } from './voice.js?v=2026091211';
-import { progress, save, appendCoach, getCoachLog, setUIState } from './store.js?v=2026091211';
-import { renderStats } from './render.js?v=2026091211';
-import { callParams, isReady } from './config.js?v=2026091211';
-import { $, $$ } from './dom.js?v=2026091211';
+import { toast } from './ui.js?v=2026091212';
+import { startSTT } from './voice.js?v=2026091212';
+import { appendCoach, getCoachLog, setUIState } from './store.js?v=2026091212';
+import { callParams, isReady } from './config.js?v=2026091212';
+import { assessCoach } from './assess.js?v=2026091212';
+import { $, $$ } from './dom.js?v=2026091212';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -67,24 +66,6 @@ export function errMsg(e) {
   return m;
 }
 
-// 填充「边聊边记录进度」的主题下拉（与八域课程地图同一份数据）
-function populateCpTopic() {
-  const sel = $('#cpTopic');
-  const ph = document.createElement('option');
-  ph.value = ''; ph.textContent = '选择主题…';
-  sel.appendChild(ph);
-  DOMAINS.forEach(d => {
-    const og = document.createElement('optgroup');
-    og.label = `${d.id} ${d.name}`;
-    d.topics.forEach(t => {
-      const o = document.createElement('option');
-      o.value = t.id; o.textContent = `${t.id} ${t.name}`;
-      og.appendChild(o);
-    });
-    sel.appendChild(og);
-  });
-}
-
 function pushMsg(role, text) {
   const el = document.createElement('div');
   el.className = 'msg ' + (role === 'u' ? 'u' : 'a');
@@ -115,6 +96,8 @@ async function coachSend() {
     const acc = await callLLMStream({ ...c, msgs, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
     chatHistory = msgs.concat([{ role: 'assistant', content: acc }]);
     appendCoach('a', acc);
+    // 自动评估：根据本轮对话判断掌握度并实时更新八域雷达（不阻塞、不报错）
+    assessCoach(text + '\n' + acc).catch(() => {});
   } catch (e) {
     aBody.textContent = errMsg(e);
   } finally {
@@ -127,7 +110,6 @@ function coachStop() { if (coachCtrl) coachCtrl.abort(); }
 
 // 初始化在线教练（app 启动时调用）
 export function initCoach() {
-  populateCpTopic();                            // 「边聊边记录进度」的主题下拉仍在此处填充
   $('#coachSend').addEventListener('click', coachSend);
   $('#coachStop').addEventListener('click', coachStop);
   $('#coachText').addEventListener('keydown', e => {
@@ -146,16 +128,7 @@ export function initCoach() {
       } }
     );
   });
-  // 边聊边记录进度：写进与八域地图同一份 progress
-  $('#cpSave').addEventListener('click', () => {
-    const tid = $('#cpTopic').value;
-    const st = $('#cpStatus').value;
-    if (!tid) { toast('先选一个主题'); return; }
-    progress[tid] = st;
-    save();
-    renderStats();
-    toast(`已记录 ${tid} → ${STATUS[st]}`);
-  });
+  // 注意：教练进度不再用手动表单填写——每轮对话后由 assessCoach 自动评估并实时更新八域雷达。
 }
 
 // 恢复上次在线教练的可见对话（从 coachLog 重绘，并还原上下文用于续聊）

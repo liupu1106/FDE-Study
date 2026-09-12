@@ -1,15 +1,15 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { DOMAINS } from './data.js?v=2026091211';
-import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, initBackendHydrate as hydrateStore } from './store.js?v=2026091211';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091211';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091211';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091211';
-import { initSettings } from './settings.js?v=2026091211';
-import { initBackendHydrate as hydrateConfig } from './config.js?v=2026091211';
-import { renderImpactRing } from './diagrams.js?v=2026091211';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091211';
-import { detectBackend, clearBackend } from './persist-backend.js?v=2026091211';
-import { $, $$ } from './dom.js?v=2026091211';
+import { DOMAINS } from './data.js?v=2026091212';
+import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, initBackendHydrate as hydrateStore } from './store.js?v=2026091212';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091212';
+import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091212';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091212';
+import { initSettings } from './settings.js?v=2026091212';
+import { initBackendHydrate as hydrateConfig } from './config.js?v=2026091212';
+import { renderImpactRing } from './diagrams.js?v=2026091212';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091212';
+import { detectBackend, clearBackend } from './persist-backend.js?v=2026091212';
+import { $, $$ } from './dom.js?v=2026091212';
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）

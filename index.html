@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091211">
+<link rel="stylesheet" href="css/styles.css?v=2026091212">
 </head>
 <body>
 <header class="top">
@@ -184,18 +184,9 @@
   <!-- COACH PANE -->
   <div id="coachPane" style="display:none">
     <div class="card coach">
-      <div class="coach-progress">
-        <h4>📌 边聊边记录学习进度</h4>
-        <div class="cpp-row">
-          <select id="cpTopic"><option value="">选择主题…</option></select>
-          <select id="cpStatus">
-            <option value="todo">未开始</option>
-            <option value="mid">在学中</option>
-            <option value="ok">已掌握</option>
-          </select>
-          <button class="btn primary" id="cpSave">记录</button>
-        </div>
-        <div class="cpp-hint">教练模式学到的主题，标记后可在任意模式一键「导出进度」（与八域课程地图共用同一份数据）。</div>
+      <div class="coach-progress auto">
+        <h4>🤖 自动学习进度</h4>
+        <div class="cpp-hint">教练会<b>边聊边自动评估</b>你对各主题的掌握度，上方「八域能力雷达」实时更新——你<b>不必手动记录</b>。想手动微调，可在任意主题详情点「手动确认」。</div>
       </div>
       <div class="warnbar">⚠️ 在线教练需要你<b>自备大模型 API Key</b>，仅存于本机浏览器（localStorage），由你的浏览器直接发往对应厂商，不经过任何第三方。部分厂商 API 不允许浏览器跨域，遇 CORS 请用下方「本地代理」把 Base URL 改为 <code>http://localhost:8787</code>。Key 与调用产生费用/风险由你自担。</div>
       <!-- 配置已提取为全局：这里只显示摘要与入口，表单在「⚙️ 模型设置」弹窗里 -->
@@ -316,6 +307,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091211"></script>
+<script type="module" src="js/app.js?v=2026091212"></script>
 </body>
 </html>
