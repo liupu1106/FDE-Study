@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091213">
+<link rel="stylesheet" href="css/styles.css?v=2026091214">
 </head>
 <body>
 <header class="top">
@@ -61,6 +61,33 @@
       </div>
     </div>
   </div>
+
+  <!-- 实时学习反馈 -->
+  <section class="block feedback" id="feedbackSection">
+    <h2>📊 实时学习反馈</h2>
+    <p class="desc">实时梳理你当前的学习结果：哪里学扎实了、哪里还薄弱要补。每条都注明<b>好在哪里 / 不好在哪里</b>，跟着你的进度自动更新（标记掌握、写笔记、和教练聊天都会即时刷新）。</p>
+    <div class="fb-summary" id="fbSummary">加载中…</div>
+    <div class="feedback-grid">
+      <div class="card fb-card good">
+        <h3>✅ 学得好（扎实区）</h3>
+        <div class="fb-list" id="fbGood"></div>
+      </div>
+      <div class="card fb-card weak">
+        <h3>⚠️ 需增强（薄弱区）</h3>
+        <div class="fb-list" id="fbWeak"></div>
+      </div>
+    </div>
+    <div class="fb-ai" id="fbAI">
+      <div class="fb-ai-head">
+        <span>🤖 教练点评（基于你的实时进度自动生成）</span>
+        <span class="fb-ai-actions">
+          <span id="fbAiPending" style="display:none">生成中…</span>
+          <button class="btn mini" id="fbAiRefresh">重新点评</button>
+        </span>
+      </div>
+      <div id="fbAIText" class="fb-ai-text">配置模型后，这里会出现针对你进度的教练点评（哪里学得好、哪里还薄弱、下一步怎么补）。</div>
+    </div>
+  </section>
 
   <!-- MODE TABS -->
   <div class="tabs" id="modeTabs">
@@ -325,6 +352,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091213"></script>
+<script type="module" src="js/app.js?v=2026091214"></script>
 </body>
 </html>

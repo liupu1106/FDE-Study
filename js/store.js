@@ -1,8 +1,8 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091213';
-import { DOMAINS, STATUS } from './data.js?v=2026091213';
-import * as PB from './persist-backend.js?v=2026091213';
-import * as CFG from './config.js?v=2026091213';
+import { $ } from './dom.js?v=2026091214';
+import { DOMAINS, STATUS } from './data.js?v=2026091214';
+import * as PB from './persist-backend.js?v=2026091214';
+import * as CFG from './config.js?v=2026091214';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
@@ -41,8 +41,14 @@ export function clearUIState() { uiState = {}; try { localStorage.removeItem(UIS
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function loadLearnings() { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { return {}; } }
 
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} PB.pushState(); }
-export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} PB.pushState(); }
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} PB.pushState(); notifyData(); }
+export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} PB.pushState(); notifyData(); }
+
+/* ---------- 数据变更通知：任一学习动作（标记掌握/写笔记/聊天/导入）后触发回调 ----------
+   用于驱动「实时学习反馈」面板自动刷新，做到不手动点就实时更新。 */
+let _onData = null;
+export function setDataListener(fn) { _onData = (typeof fn === 'function') ? fn : null; }
+export function notifyData() { if (_onData) { try { _onData(); } catch (e) {} } }
 
 // 整体替换（导入用）：进度 + 笔记
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
@@ -260,6 +266,7 @@ export function appendCoach(role, text) {
   coachLog.push({ t: new Date().toISOString(), role, x: text });
   try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
   PB.pushState();
+  notifyData();
 }
 export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} PB.pushState(); }
 
@@ -390,7 +397,7 @@ export function exportSync() {
       app: 'FDE-Study',
       schema: 'fde-study-sync/v1',
       exportedAt: new Date().toISOString(),
-      version: '2026091213'
+      version: '2026091214'
     },
     ...fullSnapshot()
   };
