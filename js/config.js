@@ -1,7 +1,11 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091209';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091210';
+import * as PB from './persist-backend.js?v=2026091210';
+
+// 注册到后端持久化层：模型配置 + 纠错开关随进度一起落盘
+PB.registerProvider(() => ({ cfg, sttCorrect }));
 
 const KEY = 'fde-llm-cfg-v1';
 const DEFAULT_VENDOR = 'deepseek';
@@ -37,10 +41,11 @@ export function getCfg() { return Object.assign({}, cfg); }
 export function setCfg(patch) {
   cfg = Object.assign(cfg, patch || {});
   persist();
+  PB.pushState();
   return getCfg();
 }
 
-export function resetCfg() { cfg = defaults(); persist(); return getCfg(); }
+export function resetCfg() { cfg = defaults(); persist(); PB.pushState(); return getCfg(); }
 
 // 是否具备调用条件（Key / Base / Model 齐全）
 export function isReady() { return !!(cfg.key && cfg.base && cfg.model); }
@@ -77,6 +82,7 @@ export function getSttCorrect() { return sttCorrect; }
 export function setSttCorrect(v) {
   sttCorrect = !!v;
   try { localStorage.setItem(STT_KEY, sttCorrect ? '1' : '0'); } catch (e) {}
+  PB.pushState();
   return sttCorrect;
 }
 
@@ -139,4 +145,17 @@ export function applyConfigFile(obj) {
   if (p) setCfg({ style: p.style, ver: p.ver });
   setSttCorrect(stt.autoCorrect !== false);
   return getCfg();
+}
+
+/* ---------- 后端水合：用本地服务器磁盘的配置覆盖内存 + localStorage（后端优先） ---------- */
+export function initBackendHydrate() {
+  const st = PB.getBackendState();
+  if (!st || !st.cfg || typeof st.cfg !== 'object') return false;
+  cfg = Object.assign(defaults(), st.cfg);
+  persist();
+  if (typeof st.sttCorrect === 'boolean') {
+    sttCorrect = st.sttCorrect;
+    try { localStorage.setItem(STT_KEY, sttCorrect ? '1' : '0'); } catch (e) {}
+  }
+  return true;
 }

@@ -1,0 +1,70 @@
+// ====== persist-backend.js · 本地服务器磁盘持久化（双轨之一） ======
+// 设计目标：本地用 Node 服务器跑本应用时，进度直接落盘到服务器的 data/state.json，
+// 这样「关闭/重启服务器」「关机/重启电脑」「甚至清空浏览器缓存」都不会丢进度。
+// 没有本地服务器时（云端 / 直接打开文件），本模块自动失效，前端退回 localStorage。
+//
+// 工作流：
+//   1) detectBackend()  —— 启动早期探测 GET /api/state，可用则标记 ready 并缓存后端状态。
+//   2) 各模块 initBackendHydrate()  —— 用后端状态覆盖内存 + localStorage（后端优先）。
+//   3) 每次数据变更 → pushState()  —— 防抖把全量快照 POST 回服务器落盘。
+// 后端返回的结构：{ _type, _version, ts, progress, learnings, ui, coach, cfg, sttCorrect }
+
+let ready = false;
+let backendState = null;
+const providers = [];   // 各模块注册：() => 部分状态对象
+let timer = null;
+
+export function registerProvider(fn) { if (typeof fn === 'function') providers.push(fn); }
+
+export async function detectBackend(timeoutMs = 700) {
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), timeoutMs);
+    const r = await fetch('/api/state', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    clearTimeout(to);
+    if (r.ok) {
+      const data = await r.json().catch(() => ({}));
+      backendState = (data && typeof data === 'object') ? data : {};
+      ready = true;
+      return backendState;
+    }
+  } catch (e) { /* 没有本地服务器 / 跨域失败：静默退回 localStorage */ }
+  ready = false;
+  backendState = null;
+  return null;
+}
+
+export function isBackendReady() { return ready; }
+export function getBackendState() { return backendState; }
+
+// 防抖落盘：合并所有 provider 的当前状态，POST 到 /api/state
+export function pushState() {
+  if (!ready) return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(async () => {
+    timer = null;
+    const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
+    for (const p of providers) {
+      try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
+    }
+    try {
+      await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(merged)
+      });
+    } catch (e) { /* 落盘失败不影响前端使用，下次变更会重试 */ }
+  }, 250);
+}
+
+// 清空后端状态（重置用）：直接推一个最小骨架
+export function clearBackend() {
+  if (!ready) return;
+  backendState = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
+  pushState();
+}

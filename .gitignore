@@ -2,6 +2,9 @@
 fde-study-progress.json
 *.local.json
 
+# 本地服务器运行时状态（落盘进度，不应入库）
+data/
+
 # 系统 / 编辑器
 .DS_Store
 Thumbs.db

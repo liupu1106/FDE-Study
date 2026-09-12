@@ -1,6 +1,10 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091209';
-import { DOMAINS, STATUS } from './data.js?v=2026091209';
+import { $ } from './dom.js?v=2026091210';
+import { DOMAINS, STATUS } from './data.js?v=2026091210';
+import * as PB from './persist-backend.js?v=2026091210';
+
+// 注册到后端持久化层：每次 pushState 都会带上这几块
+PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -29,14 +33,15 @@ export function setUIState(patch) {
   if (patch && typeof patch === 'object') Object.assign(uiState, patch);
   uiState.lastTs = new Date().toISOString();
   try { localStorage.setItem(UISTATE_KEY, JSON.stringify(uiState)); } catch (e) {}
+  PB.pushState();
 }
-export function clearUIState() { uiState = {}; try { localStorage.removeItem(UISTATE_KEY); } catch (e) {} }
+export function clearUIState() { uiState = {}; try { localStorage.removeItem(UISTATE_KEY); } catch (e) {} PB.pushState(); }
 
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function loadLearnings() { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { return {}; } }
 
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} }
-export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} }
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} PB.pushState(); }
+export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} PB.pushState(); }
 
 // 整体替换（导入用）：进度 + 笔记
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
@@ -253,8 +258,9 @@ export function getCoachLog() { return coachLog; }
 export function appendCoach(role, text) {
   coachLog.push({ t: new Date().toISOString(), role, x: text });
   try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
+  PB.pushState();
 }
-export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} }
+export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} PB.pushState(); }
 
 /* ---------- 对话导出：带样式 HTML / 不带样式纯文本 MD ---------- */
 function chatFilename(ext) {
@@ -337,3 +343,19 @@ export function applyTheme(t) {
   if (btn) btn.textContent = t === 'dark' ? '☀️ 亮色' : '🌙 暗色';
 }
 export function getTheme() { return localStorage.getItem('fde-theme') || 'light'; }
+
+/* ---------- 后端水合：用本地服务器磁盘状态覆盖内存 + localStorage（后端优先） ---------- */
+export function initBackendHydrate() {
+  const st = PB.getBackendState();
+  if (!st) return false;
+  let changed = false;
+  if (st.progress && typeof st.progress === 'object') { progress = st.progress; save(); changed = true; }
+  if (st.learnings && typeof st.learnings === 'object') { learnings = st.learnings; saveLearnings(); changed = true; }
+  if (st.ui && typeof st.ui === 'object') {
+    uiState = st.ui;
+    try { localStorage.setItem(UISTATE_KEY, JSON.stringify(uiState)); } catch (e) {}
+    changed = true;
+  }
+  if (Array.isArray(st.coach)) { coachLog = st.coach; try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {} changed = true; }
+  return changed;
+}

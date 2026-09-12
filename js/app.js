@@ -1,13 +1,15 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { DOMAINS } from './data.js?v=2026091209';
-import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress, getUIState, setUIState, clearUIState, getCoachLog } from './store.js?v=2026091209';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091209';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091209';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091209';
-import { initSettings } from './settings.js?v=2026091209';
-import { renderImpactRing } from './diagrams.js?v=2026091209';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091209';
-import { $, $$ } from './dom.js?v=2026091209';
+import { DOMAINS } from './data.js?v=2026091210';
+import { applyTheme, getTheme, exportProgress, exportSummary, exportChatHTML, exportChatMD, importProgress, setAll, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, initBackendHydrate as hydrateStore } from './store.js?v=2026091210';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091210';
+import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091210';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091210';
+import { initSettings } from './settings.js?v=2026091210';
+import { initBackendHydrate as hydrateConfig } from './config.js?v=2026091210';
+import { renderImpactRing } from './diagrams.js?v=2026091210';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091210';
+import { detectBackend, clearBackend } from './persist-backend.js?v=2026091210';
+import { $, $$ } from './dom.js?v=2026091210';
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
@@ -60,7 +62,7 @@ $('#importFile').addEventListener('change', e => {
 $('#resetBtn').addEventListener('click', () => {
   openModal('重置全部进度？', '这会清空本机所有"已掌握/在学中"标记，且无法撤销。', [
     { t: '取消', cls: '', fn: closeModal },
-    { t: '确认清空', cls: 'primary', fn: () => { resetProgress(); clearUIState(); renderDomains(); renderStats(); closeModal(); toast('已重置'); } }
+    { t: '确认清空', cls: 'primary', fn: () => { resetProgress(); clearUIState(); clearBackend(); renderDomains(); renderStats(); closeModal(); toast('已重置'); } }
   ]);
 });
 
@@ -134,13 +136,22 @@ function restoreSession() {
   toast('已恢复上次进度' + ts + ' · 接上继续学');
 }
 
-/* ---------- 初始化 ---------- */
-initSettings();                    // 全局模型配置（最先初始化，其它模块都依赖它）
-initCoach();                       // 在线教练：绑定对话相关事件
-applyTheme(getTheme());            // 主题
-renderImpactRing();                // 生产影响环节点
-renderDomains();                   // 八域课程地图
-renderStats();                     // 进度环 + 雷达
-renderTestDomains();               // 自测域按钮
-initSelfTest();                    // 自测区交互
-restoreSession();                  // 接上上次进度（自动续学）
+/* ---------- 初始化（异步：先探测本地服务器，有水合则覆盖内存再渲染） ---------- */
+async function boot() {
+  // 1) 探测本地服务器磁盘持久化（无服务器则静默退回 localStorage）
+  await detectBackend();
+  // 2) 用后端状态覆盖内存 + localStorage（后端优先，保证「重启服务器/电脑」不丢）
+  hydrateConfig();
+  hydrateStore();
+  // 3) 正常装配
+  initSettings();                  // 全局模型配置（最先初始化，其它模块都依赖它）
+  initCoach();                     // 在线教练：绑定对话相关事件
+  applyTheme(getTheme());          // 主题
+  renderImpactRing();              // 生产影响环节点
+  renderDomains();                 // 八域课程地图
+  renderStats();                   // 进度环 + 雷达
+  renderTestDomains();             // 自测域按钮
+  initSelfTest();                  // 自测区交互
+  restoreSession();                // 接上上次进度（自动续学）
+}
+boot();
