@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091310';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091310';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091310';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091310';
-import { initSettings, refreshSettings } from './settings.js?v=2026091310';
-import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091310';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091310';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091310';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091310';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091310';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091310';
-import { $, $$ } from './dom.js?v=2026091310';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow } from './store.js?v=2026091313';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091313';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091313';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091313';
+import { initSettings, refreshSettings } from './settings.js?v=2026091313';
+import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091313';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091313';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091313';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091313';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091313';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091313';
+import { $, $$ } from './dom.js?v=2026091313';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -51,7 +51,6 @@ function describeStorage() {
 }
 function fillSyncStorage() { const el = $('#syncStorage'); if (el) el.textContent = describeStorage(); }
 
-$('#syncBtn').addEventListener('click', () => { fillSyncStorage(); $('#syncOverlay').classList.add('show'); });
 $('#syncOverlay').addEventListener('click', e => { if (e.target.id === 'syncOverlay') $('#syncOverlay').classList.remove('show'); });
 $('#syncClose').addEventListener('click', () => $('#syncOverlay').classList.remove('show'));
 $('#syncExportBtn').addEventListener('click', () => {
@@ -81,6 +80,55 @@ $('#syncFile').addEventListener('change', e => {
 $('#syncUndo').addEventListener('click', () => {
   if (restoreBackup()) { renderDomains(); renderStats(); restoreSession(); refreshSettings(); toast('已撤销本次导入，恢复导入前状态'); }
   else toast('没有可恢复的备份');
+});
+
+// 🔁 一键全量同步：本机浏览器 ⇄ 本地服务器磁盘（双向对账合并，不丢数据）
+$('#syncBtn').addEventListener('click', () => {
+  fillSyncStorage();
+  // 同步弹窗打开时，按后端是否就绪决定「一键全量同步」可用状态
+  const ol = $('#syncOneLine');
+  const btn = $('#syncNowBtn');
+  const st = $('#syncNowStatus');
+  if (isBackendReady()) {
+    if (ol) ol.classList.remove('disabled');
+    if (btn) { btn.disabled = false; }
+    if (st) { st.style.display = 'block'; st.className = 'sync-note info'; st.textContent = '本地服务器已连接（' + (location.host || '') + '），可一键双向对账合并。'; }
+  } else {
+    if (ol) ol.classList.add('disabled');
+    if (btn) { btn.disabled = true; }
+    if (st) { st.style.display = 'block'; st.className = 'sync-note warn'; st.textContent = '未检测到本地服务器（纯线上 / 直接打开文件）。此按钮不可用——请用下方「导出/导入同步文件」在设备间搬运进度。'; }
+  }
+  $('#syncOverlay').classList.add('show');
+});
+$('#syncNowBtn').addEventListener('click', async () => {
+  const btn = $('#syncNowBtn');
+  const st = $('#syncNowStatus');
+  if (btn) { btn.disabled = true; btn.textContent = '🔄 同步中…'; }
+  if (st) { st.style.display = 'block'; st.className = 'sync-note info'; st.textContent = '正在双向对账合并…'; }
+  let res;
+  try { res = await syncNow(); }
+  catch (e) { res = { ok: false, reason: 'error', err: String(e) }; }
+  if (res && res.ok) {
+    // 合并后刷新所有视图，让结果立刻可见
+    renderDomains(); renderStats(); restoreSession(); refreshSettings();
+    refreshInsight(); renderConceptGraph(); renderProfileVis(); renderTodayPlan();
+    runSynthesisNow();
+    if (st) {
+      st.style.display = 'block'; st.className = 'sync-note ok';
+      const c = res.counts || {};
+      st.textContent = '✅ 同步完成（已双向合并并写回磁盘 ' + (res.wrote ? '成功' : '失败') + '）：进度 ' + c.progress + ' · 笔记 ' + c.learnings + ' · 对话 ' + c.coach + ' · 展开 ' + c.ui + ' · 配置 ' + c.cfg + ' 条';
+    }
+    toast('一键全量同步完成');
+  } else {
+    if (st) {
+      st.style.display = 'block'; st.className = 'sync-note warn';
+      st.textContent = res && res.reason === 'no-backend'
+        ? '未检测到本地服务器，无法一键同步。请用下方「导出/导入同步文件」在设备间搬运。'
+        : '同步失败：' + ((res && res.err) || '未知错误') + '。请重试或用导出/导入文件。';
+    }
+    toast('一键同步未执行（见提示）');
+  }
+  if (btn) { btn.disabled = false; btn.textContent = '🔁 一键全量同步'; }
 });
 
 $('#resetBtn').addEventListener('click', () => {

@@ -42,6 +42,45 @@ export async function detectBackend(timeoutMs = 700) {
 export function isBackendReady() { return ready; }
 export function getBackendState() { return backendState; }
 
+// 重新拉取后端状态（手动「一键同步」用，确保拿到磁盘最新值，而非启动时的缓存）
+export async function refreshBackendState(timeoutMs = 1500) {
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), timeoutMs);
+    const r = await fetch('/api/state', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    clearTimeout(to);
+    if (r.ok) {
+      const data = await r.json().catch(() => ({}));
+      backendState = (data && typeof data === 'object') ? data : {};
+      ready = true;
+      return backendState;
+    }
+  } catch (e) { /* 没有本地服务器 / 跨域失败：保留原状 */ }
+  return backendState;
+}
+
+// 立即把合并后的全量快照 POST 回服务器（不走防抖，保证「一键同步」后磁盘与本地立刻一致）
+export async function forcePush() {
+  if (!ready) return false;
+  const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
+  for (const p of providers) {
+    try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
+  }
+  try {
+    const r = await fetch('/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(merged)
+    });
+    return r.ok;
+  } catch (e) { return false; }
+}
+
 // 防抖落盘：合并所有 provider 的当前状态，POST 到 /api/state
 export function pushState() {
   if (!ready) return;

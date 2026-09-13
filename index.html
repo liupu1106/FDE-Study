@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091310">
+<link rel="stylesheet" href="css/styles.css?v=2026091313">
 </head>
 <body>
 <header class="top">
@@ -368,6 +368,18 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
     <h3>🔄 同步进度（本地 ⇄ 线上）</h3>
     <p class="sync-tip">线上（workbuddy.host）与本地服务器（localhost）是<b>两套独立存储</b>。用下面的「同步文件」在两者之间搬运<b>完整进度</b>：进度、笔记、教练对话、展开位置、模型配置全部跟着走。换环境学习前导出、到另一环境导入即可。</p>
     <div class="sync-storage">当前环境：<b id="syncStorage">…</b></div>
+
+    <div class="sync-oneline" id="syncOneLine">
+      <div class="sync-oneline-head">🔁 一键全量同步（本机浏览器 ⇄ 本地服务器磁盘）</div>
+      <p class="sync-tip sm">检测到本地服务器时，一键把浏览器 localStorage 与磁盘 <code>data/state.json</code> 做<b>双向对账合并</b>：按记录时间戳较新者胜、数组并集去重、绝不丢数据，合并后立刻写回磁盘。跨设备/云端仍请用下面的同步文件。</p>
+      <div class="row">
+        <button class="btn primary" id="syncNowBtn">🔁 一键全量同步</button>
+      </div>
+      <div class="sync-note" id="syncNowStatus" style="display:none"></div>
+    </div>
+
+    <div class="sync-divider"><span>或 · 跨设备 / 云端搬运</span></div>
+
     <div class="sync-steps">
       <div class="sync-step"><b>① 在 A 环境导出</b>：点「⬆️ 导出同步文件」，下载一个 <code>fde-study-sync-*.json</code>。</div>
       <div class="sync-step"><b>② 在 B 环境导入</b>：打开同一平台，点「⬇️ 导入同步文件」选该文件。会<b>覆盖</b> B 当前进度（导入前自动备份，可点「↩️ 撤销导入」还原）。</div>
@@ -384,6 +396,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091310"></script>
+<script type="module" src="js/app.js?v=2026091313"></script>
 </body>
 </html>

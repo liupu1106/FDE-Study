@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091310';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091310';
-import * as PB from './persist-backend.js?v=2026091310';
-import * as CFG from './config.js?v=2026091310';
-import { toast } from './ui.js?v=2026091310';
+import { $ } from './dom.js?v=2026091313';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091313';
+import * as PB from './persist-backend.js?v=2026091313';
+import * as CFG from './config.js?v=2026091313';
+import { toast } from './ui.js?v=2026091313';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091310';
+export const APP_VERSION = '2026091313';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -675,4 +675,118 @@ export function restoreBackup() {
     PB.pushState();
     return true;
   } catch (e) { return false; }
+}
+
+/* ---------- 一键全量同步：本机浏览器 localStorage ⇄ 本地服务器磁盘（双向对账，合并不丢数据） ----------
+   适用：当前实例能连到本地服务器（detectBackend 成功，即 /api/state 可用）。
+   合并策略（全量、绝不丢数据）：
+     - progress / learnings：按主题 id 并集；冲突取「时间戳较新」一方；时间相同则已掌握(ok)优先、再本地优先。
+     - ui：整体取较新；openDomains/openTopics/openTopicChats 等数组字段做并集去重（不丢展开位置）。
+     - coach：按 (role+内容) 去重并集，本地在前、服务器独有追加在后。
+     - cfg / sttMode：按 key 并集，两边都非空时本地优先（你正在操作的这台机器优先），服务器独有 key 保留。
+   无本地服务器（纯线上 / 直接打开文件）时返回 { ok:false, reason:'no-backend' }，由 UI 引导用导出/导入文件。 */
+function _tsOf(rec) {
+  if (!rec || typeof rec !== 'object') return 0;
+  const t = rec.lastTs || rec.updatedAt || rec.ts || rec.t;
+  if (!t) return 0;
+  const ms = Date.parse(t);
+  return isNaN(ms) ? 0 : ms;
+}
+function _mergeRecords(local, server) {
+  const out = {};
+  const ids = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
+  for (const id of ids) {
+    const l = (local || {})[id], s = (server || {})[id];
+    if (s == null) { out[id] = l; continue; }
+    if (l == null) { out[id] = s; continue; }
+    const lt = _tsOf(l), st = _tsOf(s);
+    if (lt > st) out[id] = l;
+    else if (st > lt) out[id] = s;
+    else if (l.status === 'ok' && s.status !== 'ok') out[id] = l;
+    else if (s.status === 'ok' && l.status !== 'ok') out[id] = s;
+    else out[id] = l;
+  }
+  return out;
+}
+function _unionArr(a, b) {
+  const seen = new Set(), out = [];
+  for (const v of [...(a || []), ...(b || [])]) {
+    const k = JSON.stringify(v);
+    if (!seen.has(k)) { seen.add(k); out.push(v); }
+  }
+  return out;
+}
+function _mergeUi(local, server) {
+  const lt = _tsOf(local), st = _tsOf(server);
+  const newer = (lt >= st ? local : server) || {};          // 整体取较新一方
+  const merged = Object.assign({}, newer);                  // 较新方标量字段天然胜（与「整体取较新」一致）
+  for (const f of ['openDomains', 'openTopics', 'openTopicChats']) merged[f] = _unionArr(local && local[f], server && server[f]); // 数组并集去重，不丢展开位置
+  return merged;
+}
+function _mergeCoach(local, server) {
+  const seen = new Set(), out = [];
+  const push = arr => { for (const m of (arr || [])) { const k = (m.role || '') + '|' + (m.x || ''); if (!seen.has(k)) { seen.add(k); out.push(m); } } };
+  push(local); push(server);
+  return out;
+}
+function _mergeCfg(local, server) {
+  const out = {};
+  const keys = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
+  for (const k of keys) {
+    const l = (local || {})[k], s = (server || {})[k];
+    if (l === undefined || l === '') out[k] = s;          // 本地空：用服务器值（保住服务器独有的 Key 等）
+    else if (s === undefined || s === '') out[k] = l;      // 服务器空：用本地值
+    else out[k] = l;                                        // 都非空：本地优先（操作机优先）
+  }
+  return out;
+}
+
+export async function syncNow() {
+  if (!PB.isBackendReady()) return { ok: false, reason: 'no-backend' };
+  let st;
+  try { st = await PB.refreshBackendState(); } catch (e) { st = null; }
+  if (!st) return { ok: false, reason: 'no-backend' };
+
+  const local = fullSnapshot();
+  const server = {
+    progress: st.progress || {},
+    learnings: st.learnings || {},
+    ui: st.ui || {},
+    coach: Array.isArray(st.coach) ? st.coach : [],
+    cfg: st.cfg || {},
+    sttMode: st.sttMode || ''
+  };
+
+  const merged = {
+    progress: _mergeRecords(local.progress, server.progress),
+    learnings: _mergeRecords(local.learnings, server.learnings),
+    ui: _mergeUi(local.ui, server.ui),
+    coach: _mergeCoach(local.coach, server.coach),
+    cfg: _mergeCfg(local.cfg, server.cfg),
+    sttMode: local.sttMode || server.sttMode || 'local+ai'
+  };
+
+  // 应用到内存 + localStorage（各 setter 会触发本机持久化与实时刷新）
+  setAll(merged.progress, merged.learnings);
+  setUIState(merged.ui);
+  setCoachLog(merged.coach);
+  CFG.setCfg(merged.cfg);
+  CFG.setSttMode(merged.sttMode);
+
+  // 立即把合并结果写回本地服务器磁盘（保证三方一致，不依赖防抖）
+  let wrote = false;
+  try { wrote = await PB.forcePush(); } catch (e) {}
+
+  return {
+    ok: true,
+    wrote,
+    backendHost: location.host || '',
+    counts: {
+      progress: Object.keys(merged.progress).length,
+      learnings: Object.keys(merged.learnings).length,
+      coach: merged.coach.length,
+      ui: Object.keys(merged.ui).length,
+      cfg: Object.keys(merged.cfg).length
+    }
+  };
 }

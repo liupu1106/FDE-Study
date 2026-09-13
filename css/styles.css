@@ -317,6 +317,20 @@ textarea.exp{width:100%;height:240px;font-family:ui-monospace,SFMono-Regular,Men
 .sync-step b{color:var(--brand-ink)}
 .sync-step code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
 .sync-note{font-size:12.5px;color:var(--ok);font-weight:700;margin-top:12px;line-height:1.6;word-break:break-word}
+.sync-note.ok{color:var(--good)}
+.sync-note.info{color:var(--brand-ink);font-weight:600}
+.sync-note.warn{color:var(--warn)}
+
+/* 一键全量同步区块 */
+.sync-oneline{background:linear-gradient(180deg,#f3f8ff,#fff);border:1px solid var(--brand);border-radius:14px;padding:14px 16px;margin:6px 0 4px}
+.sync-oneline-head{font-size:14.5px;font-weight:800;color:var(--brand-ink);margin-bottom:4px}
+.sync-tip.sm{font-size:12.5px;color:var(--muted);line-height:1.65;margin:4px 0 12px}
+.sync-tip.sm code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+.sync-oneline.disabled{opacity:.62;filter:grayscale(.25)}
+.sync-oneline.disabled .btn.primary{background:var(--muted);cursor:not-allowed}
+
+.sync-divider{display:flex;align-items:center;gap:12px;margin:18px 0 6px;color:var(--muted);font-size:12.5px}
+.sync-divider::before,.sync-divider::after{content:'';flex:1;height:1px;background:var(--line)}
 
 /* ===== 实时学习反馈 ===== */
 .fb-summary{font-size:13.5px;color:var(--muted);background:var(--brand-soft);border:1px solid var(--brand);
