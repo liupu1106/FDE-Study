@@ -1,0 +1,55 @@
+# FDE-Study 语音识别引擎优化 · 选型简报（2026-09-13）
+
+## 一、现状诊断（问题在哪）
+
+当前 `js/voice.js` 的 STT 有两套引擎，由 `js/config.js` 的 `sttProvider` 切换：
+
+| 引擎 | 协议 | 默认模型 | 现状 |
+|------|------|----------|------|
+| `browser` | 浏览器 Web Speech API | 无（系统） | 免费、免 Key、实时中间字；但依赖 Chrome/Edge，中文/术语/口音一般 |
+| `whisper` | OpenAI 兼容 `/v1/audio/transcriptions` | **`whisper-1`（写死）** | 浏览器直连，需填 Base+Key；**whisper-1 是 2023 年老模型，中文 CER 9.86%、会议场景 18.87%** |
+
+**核心痛点**
+1. Whisper 路径模型写死 `whisper-1`，设置面板 `cfgSttModel` 是自由文本框、无主流模型下拉，无法一键选更优模型。
+2. 中文场景没有任何专门优化：whisper-1 中文弱，国内中文第一梯队模型（Paraformer / Qwen3-ASR / 豆包）一个都接不了。
+3. 没有利用「本地纠错 + 更强模型」的协同——换好模型后纠错压力本可大幅下降。
+
+## 二、2026 市场主流优质 ASR 模型对比
+
+> 数据来源：awesomeagents.ai 语音榜单、novascribe.ai（2026-07 实测 904 文件）、juejin.cn/post/7618896648213102632、CSDN 语音技术全景（2026）、cnblogs Qwen3-ASR 评测。抓取日期 2026-09-13。
+
+### 闭源 API（云端，浏览器可直连，需 Key）
+
+| 模型 | 厂商 | 英文 WER | 中文 CER | 价格（/千分钟） | 协议 | 中文场景评价 |
+|------|------|----------|----------|----------------|------|------------|
+| **gpt-4o-transcribe** | OpenAI | 4.1% | 无专项数据（远强于 whisper-1） | $6.00 | OpenAI 兼容 ✅ | 中英混合明显强于 whisper-1，直接可用 |
+| gpt-4o-mini-transcribe | OpenAI | 7.8% | — | $3.00 | OpenAI 兼容 ✅ | 便宜，质量略降 |
+| whisper-1 | OpenAI | ~11.9% | 9.86%（会议 18.87%） | $6.00 | OpenAI 兼容 ✅ | 老模型，当前默认，**建议弃用为兜底** |
+| Nova-3 | Deepgram | 5.26% | 弱（英文为主） | $4.30 | 自有协议 ❌ | 实时快、含说话人分离；中文非强项 |
+| Scribe v2 | ElevenLabs | 2.3% | 强（多语） | $6.67 | 自有协议 ❌ | 准确度王，贵 |
+| **Paraformer / Qwen3-ASR** | 阿里 DashScope | — | **1.95% / 3.76%** | 免费额度充足 | DashScope 自有协议 ⚠️ | **中文第一梯队，22 方言，免费；你已有 DashScope Key** |
+| 豆包 ASR | 火山引擎 | — | 中文前列（非开源） | 低价 | 自有协议 ⚠️ | 中文强，需新 Key |
+
+### 开源自托管（需 GPU，FDE-Study 当前架构跑不了，仅作了解）
+
+- **Qwen3-ASR-1.7B**：开源中文第一梯队，22 方言，WenetSpeech 4.97%，完全免费，但需 GPU 服务。
+- **Paraformer-zh**：中文 CER 1.95%，FunASR 生态成熟。
+- Whisper large-v3：多语言老基线，中文弱（CER 5.14%+）。
+
+## 三、针对你（中文为主、夹杂英文术语、免费优先）的推荐
+
+- **中文免费王牌 = 阿里 DashScope（Paraformer / Qwen3-ASR）**：中文 CER 1.95%~3.76%、22 方言、你已有 Key、免费额度充足。这是中文场景性价比最高的选择。
+- **中英混合 / 英文 = OpenAI `gpt-4o-transcribe`**：OpenAI 兼容协议，直接走现有 whisper 路径升级，无需改协议。
+- **免 Key 兜底 = 浏览器 Web Speech**：保留，零成本，Chrome 中文够用。
+
+## 四、落地方案（三选一，待你拍板）
+
+- **路线 C（推荐）**：同时做两件事 —— ① 把 whisper 路径升级为「可配置模型下拉」，预置 `gpt-4o-transcribe` / `gpt-4o-mini-transcribe` / `whisper-1`；② 新增 `dashscope` provider 分支，接 Paraformer / Qwen3-ASR 中文引擎。两个 provider 在设置面板切换，默认仍 `browser`（免 Key 可立即用），推荐日常用 `dashscope`。
+- **路线 A（最小改动）**：仅把 whisper 路径模型做成下拉 + 预置 gpt-4o-transcribe 等 OpenAI 系，需你有 OpenAI 兼容 Key。
+- **路线 B（中文专精）**：仅新增 dashscope provider，中文最强、免费，需你有 DashScope Key（你已有，用在字幕项目）。
+
+## 五、已知风险 / 默认
+
+- DashScope ASR 接口非 OpenAI 兼容，需单独适配分支（新增 provider）；浏览器直连若遇 CORS，沿用现有「本地代理 localhost:8787」提示。
+- 所有改动纯前端（voice.js / config.js / settings.js / index.html），无新依赖，可逆；改完 bump `?v=` 部署验证。
+- 默认引擎保持 `browser`（免 Key 不破坏现有体验），推荐项由你在设置面板切换，不强制。

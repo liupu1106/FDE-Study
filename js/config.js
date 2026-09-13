@@ -1,8 +1,8 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091318';
-import * as PB from './persist-backend.js?v=2026091318';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091319';
+import * as PB from './persist-backend.js?v=2026091319';
 
 // 注册到后端持久化层：模型配置 + 纠错方式随进度一起落盘
 PB.registerProvider(() => ({ cfg, sttMode }));
@@ -20,10 +20,11 @@ function defaults() {
     model: v.model,
     key: '',
     sys: COACH_SYS,
-    sttProvider: 'browser',   // 'browser'（免费，中/英切换+实时中间字）| 'whisper'（真·中英混合，需 OpenAI 兼容 Key）
+    sttProvider: 'browser',   // 'browser'（免费，中/英切换+实时中间字）| 'whisper'（OpenAI 兼容，需 Key）| 'dashscope'（阿里中文引擎，经 Railway 代理，需 DashScope Key）
     sttLang: 'zh-CN',         // 浏览器模式下的识别语言
-    sttModel: 'whisper-1',    // Whisper 模型名
-    sttBase: ''               // Whisper 专用 Base（留空则沿用上方 Base URL）
+    sttModel: 'whisper-1',    // Whisper 模型名（whisper 路径）；dashscope 路径默认 paraformer-v2
+    sttBase: '',              // whisper: OpenAI 兼容 Base；dashscope: Railway ASR 代理地址（如 https://fde-study-production.up.railway.app）
+    sttKey: ''                // 独立 STT Key（dashscope 用 DashScope Key；whisper 留空则沿用上方全局 Key）
   };
 }
 
@@ -91,11 +92,15 @@ export function setSttMode(m) {
 
 // ===== 语音识别引擎配置 =====
 export function getSttCfg() {
+  const provider = cfg.sttProvider || 'browser';
+  const model = cfg.sttModel
+    || (provider === 'dashscope' ? 'paraformer-v2' : 'whisper-1');
   return {
-    provider: cfg.sttProvider || 'browser',
+    provider,
     lang: cfg.sttLang || 'zh-CN',
-    model: cfg.sttModel || 'whisper-1',
-    base: cfg.sttBase || ''
+    model,
+    base: cfg.sttBase || '',
+    key: cfg.sttKey || ''
   };
 }
 

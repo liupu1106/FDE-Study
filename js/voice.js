@@ -1,9 +1,9 @@
 // ====== voice.js · 语音能力（浏览器原生 Web Speech + 可选 Whisper API） ======
 // 纠错复用全局模型配置（config.js 的 callParams / isReady），由调用方注入 correctFn，
 // 避免 voice.js 反向 import coach.js 造成循环依赖。
-import { toast } from './ui.js?v=2026091318';
-import { callParams, isReady, getSttMode, getSttCfg } from './config.js?v=2026091318';
-import { localCorrect } from './correct.js?v=2026091318';
+import { toast } from './ui.js?v=2026091319';
+import { callParams, isReady, getSttMode, getSttCfg } from './config.js?v=2026091319';
+import { localCorrect } from './correct.js?v=2026091319';
 
 // 语音识别纠错系统提示：只改同音/近音错别字与标点，保留原意与专业术语，不扩写不回答
 const CORRECT_SYS = `你是语音识别纠错器。用户刚用语音输入了一段话（以中文为主，可能夹杂英文专业术语，如 FDE、MCP、API、Agent、Anthropic、部署、评估、prompt、token）。
@@ -65,6 +65,7 @@ let ws = null;
 export function startSTT(onResult, btn, correctFn, opts = {}) {
   const sc = getSttCfg();
   const provider = opts.provider || sc.provider;
+  if (provider === 'dashscope') return startDashscope(onResult, btn, correctFn, opts, sc); // 中文引擎走 Railway 代理
   if (provider === 'whisper' && isReady()) return startWhisper(onResult, btn, correctFn, opts, sc);
   return startBrowser(onResult, btn, correctFn, opts, sc);
 }
@@ -149,4 +150,65 @@ function startBrowser(onResult, btn, correctFn, opts, sc) {
   r.onerror = e => { stop(); if (e.error !== 'no-speech' && e.error !== 'aborted') toast('语音识别错误：' + e.error); };
   r.onend = () => { if (finalBuf.trim()) finish(finalBuf); else stop(); };
   r.start();
+}
+
+// ===== DashScope 中文引擎（经 Railway /api/asr 代理：解决浏览器 Blob 无法直传 DashScope 的问题） =====
+// 浏览器录音 → base64 → POST 同源 Railway /api/asr（带上 DashScope Key + 模型）→ server 暂存音频并暴露公网 URL
+// → DashScope 异步转写 → 轮询 → 返回文本。中文 CER 1.95%~3.76%、22 方言，质量远强于 whisper-1。
+async function startDashscope(onResult, btn, correctFn, opts, sc) {
+  if (ws) { try { ws.rec.stop(); } catch (e) {} return; }   // 再次点击 = 停止并转写
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast('无法访问麦克风：' + e.message); return; }
+
+  const mime = (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) ? 'audio/webm' : 'audio/mp4';
+  let rec;
+  try { rec = new MediaRecorder(stream, { mimeType: mime }); }
+  catch (e) { stream.getTracks().forEach(t => t.stop()); toast('当前浏览器不支持录音：' + e.message); return; }
+
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    if (btn) btn.classList.remove('recording');
+    ws = null;
+    if (!chunks.length) { toast('未录到声音'); return; }
+    toast('🎙️ DashScope 转写中…');
+    try {
+      const blob = new Blob(chunks, { type: mime });
+      const b64 = await blobToBase64(blob);
+      const base = (sc.base || '').replace(/\/$/, '');
+      const res = await fetch(base + '/api/asr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audio: b64,
+          model: opts.model || sc.model || 'paraformer-v2',
+          key: sc.key
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      const raw = (data.text || '').trim();
+      if (!raw) { toast('DashScope 未返回文本'); return; }
+      const fixed = await runCorrect(raw, correctFn, opts.onRefine);
+      onResult(fixed);
+    } catch (e) {
+      toast('DashScope 转写失败：' + e.message + (/CORS|Failed to fetch|load failed/i.test(e.message) ? '（跨域被拦，确认 ASR 代理地址就是你的 Railway server URL）' : ''));
+    }
+  };
+  rec.start();
+  ws = { rec, stream };
+  if (btn) btn.classList.add('recording');
+  setTimeout(() => { if (ws && ws.rec && ws.rec.state === 'recording') { try { ws.rec.stop(); } catch (e) {} } }, 120000);
+}
+
+// Blob → dataURL(base64)，用于 POST 给 ASR 代理
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('读取录音失败'));
+    r.readAsDataURL(blob);
+  });
 }

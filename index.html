@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091318">
+<link rel="stylesheet" href="css/styles.css?v=2026091319">
 </head>
 <body>
 <header class="top">
@@ -337,7 +337,8 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
         <div class="stt-row"><label>识别引擎</label>
           <select id="cfgSttProvider">
             <option value="browser">浏览器内置（免费 · 中/英切换 · 实时中间字）</option>
-            <option value="whisper">Whisper API（真·中英混合 · 需 OpenAI 兼容 Key）</option>
+            <option value="whisper">Whisper API（OpenAI 兼容 · 需 Key · 可换 gpt-4o-transcribe）</option>
+            <option value="dashscope">DashScope 中文引擎（Paraformer/Qwen3-ASR · 中文最强 · 经 Railway 代理）</option>
           </select>
         </div>
         <div class="stt-row" id="sttLangRow"><label>识别语言</label>
@@ -346,8 +347,9 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
             <option value="en-US">英文（en-US）</option>
           </select>
         </div>
-        <div class="stt-row" id="sttBaseRow" style="display:none"><label>Whisper Base URL（留空则沿用上方 Base）</label><input id="cfgSttBase" placeholder="https://api.openai.com/v1"></div>
-        <div class="stt-row" id="sttModelRow" style="display:none"><label>Whisper 模型名</label><input id="cfgSttModel" placeholder="whisper-1"></div>
+        <div class="stt-row" id="sttBaseRow" style="display:none"><label id="sttBaseLabel">Whisper Base URL（留空则沿用上方 Base）</label><input id="cfgSttBase" placeholder="https://api.openai.com/v1"></div>
+        <div class="stt-row" id="sttModelRow" style="display:none"><label id="sttModelLabel">模型名</label><select id="cfgSttModel"></select></div>
+        <div class="stt-row" id="sttKeyRow" style="display:none"><label>DashScope API Key</label><input id="cfgSttKey" type="password" placeholder="sk-..."></div>
         <div class="stt-tip" id="sttTip"></div>
       </div>
     </div>
@@ -414,6 +416,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091318"></script>
+  <script type="module" src="js/app.js?v=2026091319"></script>
 </body>
 </html>

@@ -67,6 +67,31 @@ function sendJSON(res, code, obj) {
   res.end(body);
 }
 
+// 解析 DashScope 录音文件转写结果：从 JSON 提取纯文本正文。
+// 兼容：transcripts[].sentences[].words/text、直接 transcription 字符串、纯文本。
+function parseDashscope(rawText) {
+  if (!rawText) return '';
+  let data;
+  try { data = JSON.parse(rawText); } catch (e) { return String(rawText).trim(); }
+  if (typeof data === 'string') return data.trim();
+  const transcripts = (data && data.transcripts) || [];
+  if (!transcripts.length) {
+    return String((data && (data.transcription || data.text)) || rawText).trim();
+  }
+  const out = [];
+  for (const tr of transcripts) {
+    const sents = (tr && tr.sentences) || [];
+    if (!sents.length) { if (tr && tr.text) out.push(tr.text); continue; }
+    const line = sents.map(s => {
+      const words = (s && s.words) || [];
+      const txt = words.map(w => (w && w.text) || '').join('');
+      return txt || (s && s.text) || '';
+    }).join('');
+    if (line.trim()) out.push(line.trim());
+  }
+  return out.join('\n\n').trim() || String(rawText).trim();
+}
+
 const server = http.createServer(async (req, res) => {
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); res.end('bad url'); return; }
@@ -146,6 +171,93 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     res.writeHead(405, { 'Content-Type': 'application/json' }); res.end('{"ok":false}');
+    return;
+  }
+
+  // ---------- API: 语音识别代理（浏览器录音 → 本服务 → DashScope 异步转写 → 返回文本） ----------
+  // 背景：DashScope 文件转写要求音频以公网 URL 提供（input.file_urls），浏览器 Blob 直传不行。
+  // 故由本服务暂存音频并暴露公网 URL 给 DashScope 回拉，全程复用视频字幕项目的已验证逻辑。
+  if (url.pathname === '/api/asr') {
+    const origin = req.headers.origin || '*';
+    res.setHeader('Access-Control-Allow-Origin', origin === '*' ? '*' : origin);
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    if (req.method !== 'POST') { res.writeHead(405, { 'Content-Type': 'application/json' }); res.end('{"ok":false}'); return; }
+    let body = '';
+    let tooBig = false;
+    req.on('data', c => { body += c; if (body.length > 12 * 1024 * 1024) { tooBig = true; req.destroy(); } });
+    req.on('end', async () => {
+      if (tooBig) { sendJSON(res, 413, { ok: false, error: 'audio too large' }); return; }
+      try {
+        const { audio, model = 'paraformer-v2', key = '', publicBase = '' } = JSON.parse(body);
+        if (!key) { sendJSON(res, 400, { ok: false, error: 'missing DashScope key' }); return; }
+        if (!audio) { sendJSON(res, 400, { ok: false, error: 'missing audio' }); return; }
+        const b64 = String(audio).includes(',') ? String(audio).split(',')[1] : String(audio);
+        const buf = Buffer.from(b64, 'base64');
+        // 暂存音频，暴露为公网 URL 供 DashScope 回拉
+        const id = (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2)));
+        const tmpDir = path.join(DATA_DIR, 'asr-tmp');
+        await fsp.mkdir(tmpDir, { recursive: true });
+        const tmpPath = path.join(tmpDir, id + '.webm');
+        await fsp.writeFile(tmpPath, buf);
+        // 推导本服务公网基址（Railway 环境优先环境变量，否则反向代理头）
+        const base = publicBase
+          || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')
+          || (req.headers['x-forwarded-host'] ? (req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers['x-forwarded-host'] : '')
+          || ('http://' + req.headers.host);
+        const audioUrl = base.replace(/\/$/, '') + '/api/asr-tmp/' + id;
+        // 提交 DashScope 异步转写
+        const DASH = 'https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription';
+        const sub = await fetch(DASH, {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'X-DashScope-Async': 'enable' },
+          body: JSON.stringify({ model, input: { file_urls: [audioUrl] } })
+        });
+        const subJson = await sub.json().catch(() => ({}));
+        const taskId = subJson.output && subJson.output.task_id;
+        if (!taskId) { await fsp.unlink(tmpPath).catch(() => {}); sendJSON(res, 502, { ok: false, error: 'DashScope submit failed: ' + String(subJson.message || JSON.stringify(subJson)).slice(0, 300) }); return; }
+        // 轮询任务状态
+        const getUrl = 'https://dashscope.aliyuncs.com/api/v1/tasks/' + taskId;
+        const auth = { Authorization: 'Bearer ' + key };
+        let text = '';
+        for (let i = 0; i < 60; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          const g = await fetch(getUrl, { headers: auth }).then(x => x.json()).catch(() => ({}));
+          const st = g.output && g.output.task_status;
+          if (st === 'SUCCEEDED') {
+            const res0 = (g.output.results || [])[0] || {};
+            const txtUrl = res0.transcription_url || res0.url;
+            if (txtUrl) {
+              const raw = await fetch(txtUrl).then(x => x.text()).catch(() => '');
+              text = parseDashscope(raw);
+            } else {
+              text = (res0.transcription || (res0.transcripts ? JSON.stringify(res0) : '')).trim();
+            }
+            break;
+          }
+          if (st === 'FAILED') { await fsp.unlink(tmpPath).catch(() => {}); sendJSON(res, 502, { ok: false, error: 'DashScope ASR failed: ' + String((g.output && g.output.message) || 'unknown') }); return; }
+        }
+        await fsp.unlink(tmpPath).catch(() => {});
+        if (!text) { sendJSON(res, 502, { ok: false, error: 'DashScope ASR returned empty' }); return; }
+        sendJSON(res, 200, { ok: true, text });
+      } catch (e) {
+        sendJSON(res, 500, { ok: false, error: String((e && e.message) || e).slice(0, 300) });
+      }
+    });
+    return;
+  }
+
+  // ---------- API: 临时音频暴露（仅供 DashScope 回拉，任务内短暂存在） ----------
+  if (url.pathname.startsWith('/api/asr-tmp/')) {
+    const id = url.pathname.slice('/api/asr-tmp/'.length).replace(/\.webm$/, '');
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(id)) { res.writeHead(400); res.end('bad id'); return; }
+    const p = path.join(DATA_DIR, 'asr-tmp', id + '.webm');
+    try {
+      const data = await fsp.readFile(p);
+      res.writeHead(200, { 'Content-Type': 'audio/webm', 'Cache-Control': 'no-store' });
+      res.end(data);
+    } catch (e) { res.writeHead(404); res.end('not found'); }
     return;
   }
 
