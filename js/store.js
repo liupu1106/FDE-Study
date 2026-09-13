@@ -1,21 +1,22 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091381';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091381';
-import * as PB from './persist-backend.js?v=2026091381';
-import * as CFG from './config.js?v=2026091381';
-import { toast } from './ui.js?v=2026091381';
+import { $ } from './dom.js?v=2026091382';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091382';
+import * as PB from './persist-backend.js?v=2026091382';
+import * as CFG from './config.js?v=2026091382';
+import { toast } from './ui.js?v=2026091382';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091381';
+export const APP_VERSION = '2026091382';
 
-const KEY = 'fde-study-progress-v1';
+const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
 
-export let progress = load();
-export let learnings = loadLearnings();
+// 学习数据只存后端（per-user 磁盘），启动时由 initBackendHydrate 从后端填充，不再从 localStorage 初始化
+export let progress = {};
+export let learnings = {};
 
 /* ---------- 界面/会话状态（用于「接上上次进度」自动续学，与学习数据分开存） ----------
    uiState = {
@@ -30,35 +31,28 @@ export let learnings = loadLearnings();
      lastTs           // 最近一次变更时间
    }
 */
-const UISTATE_KEY = 'fde-study-ui-v1';
-let uiState = loadUIState();
-function loadUIState() { try { return JSON.parse(localStorage.getItem(UISTATE_KEY)) || {}; } catch (e) { return {}; } }
-// 本地最近变更时间戳（用于后端水合冲突检测：取较新者，避免旧磁盘覆盖新进度）
-const LTS_KEY = 'fde-local-ts';
-let localTs = Number(localStorage.getItem(LTS_KEY) || 0);
-function touchLocal() { localTs = Date.now(); try { localStorage.setItem(LTS_KEY, String(localTs)); } catch (e) {} }
+const UISTATE_KEY = 'fde-study-ui-v1';   // 保留常量供清理；uiState 不再写 localStorage
+let uiState = {};
 export function getUIState() { return uiState; }
 export function setUIState(patch) {
   if (patch && typeof patch === 'object') Object.assign(uiState, patch);
   uiState.lastTs = new Date().toISOString();
-  touchLocal();
-  try { localStorage.setItem(UISTATE_KEY, JSON.stringify(uiState)); } catch (e) {}
-  PB.pushState();
+  PB.pushState();   // 仅落后端；不再写 localStorage（避免与后端双写导致合并不准）
 }
-export function clearUIState() { uiState = {}; try { localStorage.removeItem(UISTATE_KEY); } catch (e) {} PB.pushState(); }
+export function clearUIState() { uiState = {}; PB.pushState(); }
 
-// 登出时清本机浏览器里的学习数据，避免下个账户看到上一账户的本地残留（串号）。保留 fde-theme（UI 偏好）。
+// 登出时清本机内存中的学习数据（避免下个账户看到上一账户残留）；学习数据已只存后端，无需清 localStorage。
+// BACKUP_KEY（导入撤销安全网）一并清掉；fde-theme（UI 偏好）保留。
 export function clearLocalStudyData() {
-  [KEY, LKEY, UISTATE_KEY, LTS_KEY, CKEY, COACH_SUM_KEY, BACKUP_KEY].forEach(k => {
-    try { localStorage.removeItem(k); } catch (e) {}
-  });
+  progress = {};
+  learnings = {};
+  uiState = {};
+  coachLog = [];
+  try { localStorage.removeItem(BACKUP_KEY); } catch (e) {}
 }
 
-function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
-function loadLearnings() { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { return {}; } }
-
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} touchLocal(); PB.pushState(); notifyData(); }
-export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} touchLocal(); PB.pushState(); notifyData(); }
+export function save() { PB.pushState(); notifyData(); }            // 仅落后端；不再写 localStorage
+export function saveLearnings() { PB.pushState(); notifyData(); }
 
 /* ---------- 数据变更通知：任一学习动作（标记掌握/写笔记/聊天/导入）后触发回调 ----------
    用于驱动「实时学习反馈」面板自动刷新，做到不手动点就实时更新。 */
@@ -394,26 +388,24 @@ export function exportSummaryPDF() {
 }
 
 /* ---------- 在线教练对话转录（独立存储，便于「导出对话」） ---------- */
-const CKEY = 'fde-study-coach-v1';
-let coachLog = loadCoach();
-function loadCoach() { try { return JSON.parse(localStorage.getItem(CKEY)) || []; } catch (e) { return []; } }
+const CKEY = 'fde-study-coach-v1';   // 保留常量供清理；coachLog 不再写 localStorage
+let coachLog = [];
 // 教练记录版本号：任何变更都自增，coachTopicHits 据此决定是否需要重算（避免每次刷新全量重算）
 let _coachVer = 0;
 function _bumpCoach() { _coachVer++; }
 export function getCoachLog() { return coachLog; }
 export function appendCoach(role, text) {
   coachLog.push({ t: new Date().toISOString(), role, x: text });
-  try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
-  touchLocal(); _bumpCoach();
-  PB.pushState();
+  _bumpCoach();
+  PB.pushState();   // 仅落后端
   notifyData();
 }
-export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} _bumpCoach(); PB.pushState(); }
+export function resetCoachLog() { coachLog = []; _bumpCoach(); PB.pushState(); }
 
-/* ---------- 在线教练对话 AI 总结（持久化，供「导出学习总结」引用） ---------- */
-const COACH_SUM_KEY = 'fde-study-coach-summary-v1';
-export function setCoachSummary(text) { try { localStorage.setItem(COACH_SUM_KEY, text || ''); } catch (e) {} }
-export function getCoachSummary() { try { return localStorage.getItem(COACH_SUM_KEY) || ''; } catch (e) { return ''; } }
+/* ---------- 在线教练对话 AI 总结（内存缓存，供「导出学习总结」引用；刷新后由合成重算，不落盘） ---------- */
+let _coachSummary = '';
+export function setCoachSummary(text) { _coachSummary = text || ''; }
+export function getCoachSummary() { return _coachSummary; }
 
 // 教练对话「主题命中」缓存：任一条教练记录变更（_coachVer 自增）才重算，
 // 一次遍历得出 { hits: Map<tid,次数>, covered: Set<tid> }，供 sig()（每主题计数）与 digest（覆盖集）共用，
@@ -690,28 +682,18 @@ export function applyTheme(t) {
 }
 export function getTheme() { return localStorage.getItem('fde-theme') || 'light'; }
 
-/* ---------- 后端水合：用本地服务器磁盘状态覆盖内存 + localStorage（冲突检测：取较新者） ---------- */
-// 关键修正：原先「后端永远优先」会在「导入同步文件后未等磁盘刷新就被旧磁盘覆盖」时丢进度。
-// 现比较后端写入时间(st.ts) 与本地最近变更时间(localTs)：本地更新则保留本地并回推后端，避免旧磁盘覆盖新进度。
+/* ---------- 后端水合：用后端（per-user 磁盘）状态覆盖内存 ----------
+   多账户 + 可靠后端前提下，后端是唯一真相源（single source of truth），
+   不再与 localStorage 双写/比较，从根本上消除「localStorage 与后端冲突导致合并不准」。 */
 export function initBackendHydrate() {
   const st = PB.getBackendState();
   if (!st) return false;
-  const backendTs = st.ts ? new Date(st.ts).getTime() : 0;
-  if (backendTs && localTs && backendTs < localTs) {
-    PB.pushState();   // 本地更新：把本地进度推回后端，保证下次启动一致
-    toast('已采用本机最新进度（检测到本地比服务器磁盘更新，未覆盖）');
-    return false;
-  }
   let changed = false;
-  if (st.progress && typeof st.progress === 'object') { progress = st.progress; save(); changed = true; }
-  if (st.learnings && typeof st.learnings === 'object') { learnings = st.learnings; saveLearnings(); changed = true; }
-  if (st.ui && typeof st.ui === 'object') {
-    uiState = st.ui;
-    try { localStorage.setItem(UISTATE_KEY, JSON.stringify(uiState)); } catch (e) {}
-    changed = true;
-  }
-  if (Array.isArray(st.coach)) { coachLog = st.coach; try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {} changed = true; }
-  if (changed) toast('已从本地服务器磁盘恢复进度');
+  if (st.progress && typeof st.progress === 'object') { progress = st.progress; changed = true; }
+  if (st.learnings && typeof st.learnings === 'object') { learnings = st.learnings; changed = true; }
+  if (st.ui && typeof st.ui === 'object') { uiState = st.ui; changed = true; }
+  if (Array.isArray(st.coach)) { coachLog = st.coach; changed = true; }
+  if (changed) { PB.pushState(); notifyData(); toast('已从服务器恢复进度'); }
   return changed;
 }
 
@@ -765,9 +747,8 @@ export function hasBackup() { try { return !!localStorage.getItem(BACKUP_KEY); }
 // 整体替换教练日志（导入用）
 export function setCoachLog(arr) {
   coachLog = Array.isArray(arr) ? arr : [];
-  try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
-  touchLocal(); _bumpCoach();
-  PB.pushState();
+  _bumpCoach();
+  PB.pushState();   // 仅落后端
 }
 
 // ⬇️ 导入：解析 + 校验 + 应用（覆盖当前），导入前自动备份
@@ -822,7 +803,7 @@ export function restoreBackup() {
   } catch (e) { return false; }
 }
 
-/* ---------- 一键全量同步：本机浏览器 localStorage ⇄ 本地服务器磁盘（双向对账，合并不丢数据） ----------
+/* ---------- 一键全量同步：内存（本机工作副本）⇄ 后端磁盘（双向对账，合并不丢数据） ----------
    适用：当前实例能连到本地服务器（detectBackend 成功，即 /api/state 可用）。
    合并策略（全量、绝不丢数据）：
      - progress / learnings：按主题 id 并集；冲突取「时间戳较新」一方；时间相同则已掌握(ok)优先、再本地优先。
@@ -952,7 +933,7 @@ export async function syncNow() {
     sttMode: local.sttMode || server.sttMode || 'local+ai'
   };
 
-  // 应用到内存 + localStorage（各 setter 会触发本机持久化与实时刷新）
+  // 应用到内存（各 setter 会触发本机持久化与实时刷新）
   // 期间置 _applyingRemote，使 notifyData 只刷确定性面板、不触发 LLM 合成（自动拉取每 30s 不该烧 token）
   _applyingRemote = true;
   try {

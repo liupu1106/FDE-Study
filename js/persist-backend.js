@@ -1,12 +1,12 @@
 // ====== persist-backend.js · 本地服务器磁盘持久化（双轨之一） ======
 // 设计目标：本地用 Node 服务器跑本应用时，进度直接落盘到服务器的 data/state.json，
 // 这样「关闭/重启服务器」「关机/重启电脑」「甚至清空浏览器缓存」都不会丢进度。
-// 没有本地服务器时（云端 / 直接打开文件），本模块自动失效，前端退回 localStorage。
+// 学习数据只存后端（per-user 磁盘）；无后端时（纯 file:// 或无服务器）本模块失效，前端不持久化（多账户强制走后端，file:// 也无账户体系）。
 //
 // 工作流：
 //   1) detectBackend()  —— 启动早期探测 GET /api/state，可用则标记 ready 并缓存后端状态。
-//   2) 各模块 initBackendHydrate()  —— 用后端状态覆盖内存 + localStorage（后端优先）。
-//   3) 每次数据变更 → pushState()  —— 防抖把全量快照 POST 回服务器落盘。
+//   2) 各模块 initBackendHydrate()  —— 用后端状态覆盖内存（后端为唯一真相源，不再写 localStorage）。
+//   3) 每次数据变更 → pushState()  —— 防抖把全量快照 POST 回服务器落盘（唯一持久化通道）。
 // 后端返回的结构：{ _type, _version, ts, progress, learnings, ui, coach, cfg, sttCorrect }
 
 let ready = false;
