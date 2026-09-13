@@ -118,7 +118,7 @@ FDE-Study/
 
 ## 7. 已知限制 / 待办
 
-1. **GitHub 未推送**：本地领先 origin 多个 commit（含本次「同步进度」），用户计划自传 `liupu1106/FDE-Study`。AI 不持 PAT，等用户自己推或用 SSH deploy key。
+1. **GitHub 已推送**：`liupu1106/FDE-Study` 已用 SSH deploy key（`.ssh_deploy/id_ed25519`，Deploy Key 名 `FDE-Study-deploy`，已注册 verified）推上 `master` 分支（`80765ae..af9d74c`）。本仓 `core.sshCommand` 已固化指向该密钥，`git push github master` 即可。Railway 可连此仓库部署 `server.js`。
 2. **CORS**：浏览器直连厂商 API（教练/Whisper）可能遇 CORS。页面底部可选「本地代理」把 Base 改 `http://localhost:8787`。
 3. **Whisper 需 API Key**：未配时自动退回浏览器 Web Speech（仅 Chrome/Edge，zh-CN 受限）。
 4. **跨设备同步：路线B 自建同步服务器（Railway）已落地**：前端「☁ 云端一键同步」填「云端地址（自建 server.js 公网 URL）+ 同步房间名」，与 `server.js` 的 `GET/POST /api/cloud?room=` 双向对账合并（复用 `_merge*`，按时间戳较新者胜，不丢数据）。已新增「自动实时同步」开关：开启后改动 1.5s 自动推、每 8s 自动拉（`store.js` 的 `startAutoCloud`/`stopAutoCloud`，`_applyingRemote` 防自循环）。**WorkBuddy Cloud Service 路线② 在本环境实测不可用**（`activate` 无效、UI 无「云端后端」入口），已彻底弃用并删除 `cloud.js`/`cloud-config.js`，改走本方案。部署：`server.js` 零依赖，`package.json`/`railway.json`/`README` 已就绪；Railway 挂 Volume 并设 `RAILWAY_VOLUME_MOUNT_PATH=/data` 可跨重启持久化。仍保留「导出/导入 JSON 文件」兜底。
