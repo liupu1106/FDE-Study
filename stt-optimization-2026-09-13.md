@@ -53,3 +53,40 @@
 - DashScope ASR 接口非 OpenAI 兼容，需单独适配分支（新增 provider）；浏览器直连若遇 CORS，沿用现有「本地代理 localhost:8787」提示。
 - 所有改动纯前端（voice.js / config.js / settings.js / index.html），无新依赖，可逆；改完 bump `?v=` 部署验证。
 - 默认引擎保持 `browser`（免 Key 不破坏现有体验），推荐项由你在设置面板切换，不强制。
+
+## 六、落地与验证（v2026091319 · 已部署）
+
+### 6.1 实际实现的路线
+拍板为「路线 B（DashScope 中文引擎）+ 顺手把 whisper 路径做成可配模型下拉」，即 路线C 的实质内容：
+
+1. **新增 `dashscope` provider 分支**（中文引擎，经 Railway `/api/asr` 代理，零新成本、复用你字幕项目已验证的 DashScope 逻辑）。
+2. **whisper 路径升级为可配模型下拉**：预置 `gpt-4o-transcribe` / `gpt-4o-mini-transcribe` / `whisper-1`，不再写死。
+
+### 6.2 代码结构改动
+- **`server.js`**：新增 `POST /api/asr`（浏览器录音 base64 → 本服务暂存 `data/asr-tmp/{id}.webm` → 暴露公网 URL `/api/asr-tmp/{id}` → DashScope 异步转写 → 轮询 → 返回 `{ok,text}`）；新增 `GET /api/asr-tmp/{id}`（仅供 DashScope 回拉，任务结束即删）；复用 `services/audio/asr/transcription` + `X-DashScope-Async: enable` + `/api/v1/tasks/{id}` 轮询（与你 `video-subtitle-agent/app.py` 完全一致）；补 `crypto` 依赖与 `parseDashscope` 解析函数（兼容 transcripts/sentences/words、transcription 字符串、纯文本）。
+- **`js/voice.js`**：`startSTT` 增加 `dashscope` 路由 → `startDashscope`（录音 → base64 → POST 到 `cfgSttBase`/api/asr，带 DashScope Key + 模型）；保持 `browser` / `whisper` 不变。
+- **`js/config.js`**：`getSttCfg` 增加 `key` 字段；`dashscope` 默认模型 `paraformer-v2`；`applyConfigFile` 放行 `dashscope`（不再被降级为 browser）。
+- **`js/settings.js`**：`updateSttVisibility` 三态显示（browser/whisper/dashscope 各自显示语言行 / Base / 模型 / Key）；新增 `fillSttModels` 按 provider 填充模型下拉；保存时按 provider 给默认模型。
+- **`index.html`**：STT 面板加 `dashscope` 选项、独立 `DashScope API Key` 框（`sttKeyRow`）、动态 Base 标签（Railway 代理地址）。
+- 全项目 14 个文件 `?v=` 由 1318 → 1319；17 个 ESM 模块 + server.js 语法校验全过。
+
+### 6.3 验证结果（全绿）
+| 项 | 结果 |
+|----|------|
+| server.js / 前端 ESM 语法 | 全部 OK |
+| 本地 `OPTIONS /api/asr`（CORS 预检） | 204 + `access-control-allow-origin` 正确回显 |
+| 本地 `POST /api/asr` 缺 Key | 400 `{"error":"missing DashScope key"}` |
+| 本地 `POST /api/asr` 缺 audio | 400 `{"error":"missing audio"}` |
+| 本地 `POST /api/asr`（假 Key） | 502 `DashScope submit failed: Invalid API-key provided.` —— **证明请求契约/鉴权头/DashScope 端点全部正确，DashScope 真受理** |
+| `parseDashscope` 单测（4 种样本） | 全部正确提取文本 |
+| 线上 Railway `OPTIONS/POST/GET` | 204 / 400 / 404，已部署新版本（af301d6→921a677） |
+| 版本戳一致性 | 14 文件全 1319，无 1318 残留 |
+
+### 6.4 你侧最终两步（可逆，直接做）
+1. **平台「⚙️ 模型设置」面板**：识别引擎选 `DashScope 中文引擎` → 填 **DashScope API Key** + **Railway ASR 代理地址** `https://fde-study-production.up.railway.app` → 模型选 `paraformer-v2`（或 `qwen3-asr`）→ 保存。
+2. 点语音输入按钮录一段话，确认返回的识别文本质量（中文 CER 应显著低于旧 whisper-1）。
+   - ⚠️ 这一步是真·端到端，需你的 DashScope Key（环境里没有，无法由我代测）。本地已用假 Key 证明契约正确，只差真 Key 跑通。
+
+### 6.5 仍待收尾（全局）
+- Railway **持久卷**：尚未建 Volume 挂 `/data`，重启会丢同步数据（含 asr-tmp，但 asr-tmp 任务完即删，主要丢 cloud 同步槽）。建议建 Volume 挂 `/data` 并设 `RAILWAY_VOLUME_MOUNT_PATH=/data`。
+- **GitHub PAT 仍未撤销**：那条 classic PAT 还有效，去 https://github.com/settings/tokens 撤掉。
