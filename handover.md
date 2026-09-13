@@ -121,7 +121,7 @@ FDE-Study/
 1. **GitHub 未推送**：本地领先 origin 多个 commit（含本次「同步进度」），用户计划自传 `liupu1106/FDE-Study`。AI 不持 PAT，等用户自己推或用 SSH deploy key。
 2. **CORS**：浏览器直连厂商 API（教练/Whisper）可能遇 CORS。页面底部可选「本地代理」把 Base 改 `http://localhost:8787`。
 3. **Whisper 需 API Key**：未配时自动退回浏览器 Web Speech（仅 Chrome/Edge，zh-CN 受限）。
-4. **无服务端多人 / 跨环境靠文件**：进度按「浏览器 origin + 本地服务器磁盘」隔离，单机单用户，没有账号体系；线上（workbuddy.host）与本地（localhost）是不同 origin，localStorage 互不可见，故「同步进度」用可移植 JSON 文件在两地间搬运完整快照（导入前自动备份、可撤销）。未来若要免文件自动同步，需给线上加一个共享后端（当前 workbuddy.host 为静态托管，无服务端存储）。
+4. **跨设备同步已落地（路线② 房间名式）**：线上（workbuddy.host）与本地（localhost）是不同 origin、localStorage 互不可见，但已接 **WorkBuddy Cloud Service 托管 Database**（appId `wbapp_lW1qu6uVvCMo4GP3KnYyIy`）做免文件的自动同步：`sync_room` 表（`room` 主键 + `payload` JSONB + RLS 匿名可读写，房间名即密钥）。手机/电脑在「同步」弹窗填**同一房间名**点按钮即双向对账合并（复用 `_merge*` 逻辑，与本地一键同步一致）。**无登录页、无 Auth 摩擦**（个人单用户足够安全）。仍保留「导出/导入 JSON 文件」兜底。已知约束：真实同步链路只能在**发布后线上域名**用浏览器验证（无登录、需手机+电脑各开一次填同房间名），localhost 测不了；房间名须用长随机串自留，泄露等同泄露数据。
 5. **`.ssh_deploy/`** 内含部署私钥，已 gitignore，切勿入库或泄露。
 
 ---
@@ -141,12 +141,25 @@ FDE-Study/
 
 ```bash
 # 版本号是否一致
-grep -o "2026091315" index.html js/app.js | wc -l
+grep -o "2026091316" index.html js/app.js | wc -l
 # 线上是否最新
 curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
+# 云端文件是否在线
+curl -s -o /dev/null -w "cloud-config %{http_code}\n" https://fde-study-v6.app.workbuddy.host/js/cloud-config.js
+curl -s -o /dev/null -w "cloud.js %{http_code}\n" https://fde-study-v6.app.workbuddy.host/js/cloud.js
 # 旧版是否全下线（应全 404）
 for n in 1 2 3 4 5; do curl -s -o /dev/null -w "v$n %{http_code}\n" https://fde-study-v$n.app.workbuddy.host/; done
 ```
+
+---
+
+## 10. 跨设备同步（路线② 房间名式）实现位置
+
+- **云端后端**：WorkBuddy Cloud Service（`workbuddy_cloud_service` 工具 activate，reuse appId `wbapp_lW1qu6uVvCMo4GP3KnYyIy`，仅 Database 模块）。`sync_room` 表与 RLS 用 Database management（`exec_sql`）建好。
+- **前端配置**：`js/cloud-config.js`（注入 `publicConfig`：`endpoint`+`publishableKey`，绝不硬编码 endpoint）+ `index.html` 头部 CDN `<script src="https://cdn.workbuddy.host/.../workbuddy-cloud-sdk.js">`。
+- **同步逻辑**：`js/cloud.js`（`WorkBuddyCloud.createWorkBuddyCloud` 初始化 → `readRoom/writeRoom` upsert 封装）。`js/store.js` 的 `cloudSyncNow(room)` 调它，复用 `_mergeRecords/_mergeUi/_mergeCoach/_mergeCfg` 与本地 `syncNow` 完全一致。
+- **弹窗接线**：`index.html` 同步弹窗「☁ 云端一键同步」仅留「同步房间名」输入；`js/app.js` 的 `doCloudSync()` 调 `cloudSyncNow(room)`（去掉原自建 server.js URL 逻辑）。
+- **升级路径**：将来若要产品化（真实账号隔离）→ 升路线①（加登录页 + Auth 激活），`_merge*` 三路线复用，无需重写。
 
 ---
 
