@@ -1,17 +1,17 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091360';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091360';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091360';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091360';
-import { initSettings, refreshSettings } from './settings.js?v=2026091360';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091360';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091360';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091360';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091360';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091360';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091360';
-import { whoami, login, register, logout } from './auth.js?v=2026091360';
-import { $, $$ } from './dom.js?v=2026091360';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091380';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091380';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091380';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091380';
+import { initSettings, refreshSettings } from './settings.js?v=2026091380';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091380';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091380';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091380';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091380';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091380';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091380';
+import { whoami, login, register, logout } from './auth.js?v=2026091380';
+import { $, $$ } from './dom.js?v=2026091380';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -426,7 +426,8 @@ $('#userLogout')?.addEventListener('click', async () => {
 /* ---------- 初始化（异步：先探测本地服务器，有水合则覆盖内存再渲染） ---------- */
 async function startApp() {
   // 1) 探测本地服务器磁盘持久化（无服务器则静默退回 localStorage）
-  await detectBackend();
+  // 已登录态用长超时 + 冷启动重试，避免 Railway scale-to-0 冷启动 >700ms 时 hydrate 失败退回 localStorage
+  await detectBackend(9000, true);
   // 2) 用后端状态覆盖内存 + localStorage（后端优先，保证「重启服务器/电脑」不丢）
   applySyncAutoFromCfg();     // 后端就绪则默认开启「每 30 秒自动拉取云端并合并」
   hydrateConfig();
@@ -436,14 +437,16 @@ async function startApp() {
   initCoach();                     // 在线教练：绑定对话相关事件
   applyTheme(getTheme());          // 主题
   renderImpactRing();              // 生产影响环节点
-  renderConceptGraph();            // F3 八域能力图谱
-  renderDomains();                 // 八域课程地图
-  renderStats();                   // 进度环 + 雷达
+  renderDomains();                 // 八域课程地图（首屏关键：先出，用户立刻看到内容）
+  renderStats();                   // 进度环 + 雷达（首屏关键）
   renderTestDomains();             // 自测域按钮
   initSelfTest();                  // 自测区交互
   restoreSession();                // 接上上次进度（自动续学）
   renderConsolidate();             // 待巩固队列（自测「完全不会」自动收集，优先回放）
   mountInsight();                  // 实时学习反馈面板（挂载 + 接数据变更通知）
+  // 非首屏重图（八域能力图谱）放到空闲帧算，不阻塞八域地图/进度环先可见，缩短白屏
+  const _idle = (window.requestIdleCallback ? (cb) => window.requestIdleCallback(cb, { timeout: 800 }) : (cb) => setTimeout(cb, 16));
+  _idle(() => { try { renderConceptGraph(); } catch (e) {} });
   // ④ 首屏不再自动调 LLM 生成教练点评（省 token：每次刷新页面原本都会烧 1 次评估）。
   // 点评改为「用户交互后 / 手动点『重新点评』」时触发（标记、存笔记、教练或主题对话均会驱动 scheduleSynthesis）。
   // 未配模型时面板仍会显示引导提示（由首次 scheduleSynthesis 或手动点触发）。
@@ -451,10 +454,13 @@ async function startApp() {
 
 async function boot() {
   // 先判会话：未登录只弹登录层，不启动应用（避免无账户就能读写全局状态）
-  let me = null;
-  try { me = await whoami(); } catch (e) { me = null; }
+  const hasCookie = /(^|;\s*)sid=/.test(document.cookie || '');
+  const meP = whoami().catch(() => null);
+  // 已有会话则并行预热后端（长超时 + 冷启动重试），与 whoami 重叠一轮 RTT
+  const beP = hasCookie ? detectBackend(9000, true).catch(() => null) : Promise.resolve(null);
+  const [me] = await Promise.all([meP, beP]);
   if (!me) { showAuthOverlay(); return; }
   showUserBox(me.username);
-  await startApp();
+  await startApp();              // 内部 detectBackend 命中预热缓存，秒回
 }
 boot();

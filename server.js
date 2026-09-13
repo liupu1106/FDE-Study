@@ -79,6 +79,18 @@ function sendJSON(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(body);
 }
+// gzip 版 JSON 响应：客户端 Accept-Encoding 含 gzip 且体量大时压缩，跨网络下载降一个数量级（零依赖，浏览器/undici 自动解压）
+function sendJSONgzip(res, code, obj, req) {
+  const ae = (req && req.headers && (req.headers['accept-encoding'] || '')) || '';
+  const raw = JSON.stringify(obj);
+  if (ae.includes('gzip') && raw.length > 1024) {
+    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store' });
+    res.end(zlib.gzipSync(Buffer.from(raw, 'utf8')));
+  } else {
+    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(raw);
+  }
+}
 
 // ====== 多账户鉴权（精简版甲：用户名+密码 scrypt + 签名 httpOnly cookie 会话；零新依赖） ======
 function parseCookies(req) {
@@ -209,7 +221,7 @@ const server = http.createServer(async (req, res) => {
     if (!uid) { sendJSON(res, 401, { ok: false, error: 'unauthorized' }); return; }
     if (req.method === 'GET') {
       const st = await readUserState(uid);
-      sendJSON(res, 200, st || {});
+      sendJSONgzip(res, 200, st || {}, req);
       return;
     }
     if (req.method === 'POST' || req.method === 'PUT') {
@@ -303,7 +315,7 @@ const server = http.createServer(async (req, res) => {
         }
         await fsp.unlink(tmpPath).catch(() => {});
         if (!text) { sendJSON(res, 502, { ok: false, error: 'DashScope ASR returned empty' }); return; }
-        sendJSON(res, 200, { ok: true, text });
+        sendJSONgzip(res, 200, { ok: true, text }, req);
       } catch (e) {
         sendJSON(res, 500, { ok: false, error: String((e && e.message) || e).slice(0, 300) });
       }

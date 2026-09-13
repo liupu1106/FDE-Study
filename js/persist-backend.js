@@ -16,10 +16,13 @@ let timer = null;
 
 export function registerProvider(fn) { if (typeof fn === 'function') providers.push(fn); }
 
-export async function detectBackend(timeoutMs = 700) {
+// 探测后端并缓存状态。已登录态(有 sid cookie)给长超时 + 失败重试一次，
+// 避免 Railway scale-to-0 冷启动(常 >700ms)时 hydrate 失败、退回 localStorage 导致首屏看到空进度。
+function _hasSessionCookie() { return /(^|;\s*)sid=/.test(document.cookie || ''); }
+async function _tryFetchBackend(timeoutMs) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), timeoutMs);
     const r = await fetch('/api/state', {
       method: 'GET',
       headers: { Accept: 'application/json' },
@@ -34,10 +37,16 @@ export async function detectBackend(timeoutMs = 700) {
       ready = true;
       return backendState;
     }
-  } catch (e) { /* 没有本地服务器 / 跨域失败：静默退回 localStorage */ }
-  ready = false;
-  backendState = null;
+  } catch (e) { /* 没有本地服务器 / 跨域失败 / 超时：静默 */ }
+  clearTimeout(to);
   return null;
+}
+export async function detectBackend(timeoutMs = 700, retry = false) {
+  if (ready && backendState) return backendState;   // 已被 boot 预热，直接复用，不重复网络
+  let st = await _tryFetchBackend(timeoutMs);
+  if (!st && retry && _hasSessionCookie()) st = await _tryFetchBackend(9000); // 已登录重试一次(长超时，扛冷启动)
+  if (!st) { ready = false; backendState = null; }
+  return st;
 }
 
 export function isBackendReady() { return ready; }
