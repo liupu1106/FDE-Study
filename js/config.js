@@ -1,8 +1,8 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091328';
-import * as PB from './persist-backend.js?v=2026091328';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091340';
+import * as PB from './persist-backend.js?v=2026091340';
 
 // 注册到后端持久化层：模型配置 + 纠错方式随进度一起落盘
 PB.registerProvider(() => ({ cfg, sttMode }));
@@ -76,7 +76,7 @@ export function callParams() {
 // 默认 local+ai：本地词典先秒回，AI 精修在后台跑，到了原地替换。
 const STT_MODE_KEY = 'fde-stt-mode-v1';
 const STT_MODES = ['off', 'local', 'local+ai'];
-const STT_MODE_DEFAULT = 'local+ai';
+const STT_MODE_DEFAULT = 'local';   // ⑤ E3：默认仅本地词典纠错，零 AI 精修调用（最省 token）；需更强纠错时在设置里切 local+ai
 let sttMode = loadSttMode();
 function loadSttMode() {
   try { const v = localStorage.getItem(STT_MODE_KEY); return STT_MODES.includes(v) ? v : STT_MODE_DEFAULT; }

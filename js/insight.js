@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091328';
-import { DOMAINS, mentionsTopic } from './data.js?v=2026091328';
-import { $ } from './dom.js?v=2026091328';
+import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091340';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091340';
+import { $ } from './dom.js?v=2026091340';
 
 let aiText = '';
 let aiPending = false;
@@ -158,8 +158,11 @@ export function learnerContext() {
   if (sig === _lcCacheSig && _lcCacheVal) return _lcCacheVal;
   _lcCacheSig = sig;
   _lcCacheVal = _buildLearnerContext();
+  _lcVersion++;
   return _lcCacheVal;
 }
+// 画像版本号：每次重算 +1。供 studychat 的 contextSys 记忆化做「失效键」，保证进度变化后自适应画像及时刷新。
+export function getLearnerContextVersion() { return _lcVersion; }
 function _buildLearnerContext() {
   const a = analyze();
   const ui = (typeof getUIState === 'function') ? (getUIState() || {}) : {};

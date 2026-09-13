@@ -1,15 +1,15 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091328';
-import { callLLMStream, errMsg } from './coach.js?v=2026091328';
-import { callParams, isReady } from './config.js?v=2026091328';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091328';
-import { startSTT } from './voice.js?v=2026091328';
-import { toast } from './ui.js?v=2026091328';
-import { scheduleSynthesis } from './assess.js?v=2026091328';
-import { learnerContext } from './insight.js?v=2026091328';
-import { $, $$ } from './dom.js?v=2026091328';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091340';
+import { callLLMStream, errMsg } from './coach.js?v=2026091340';
+import { callParams, isReady } from './config.js?v=2026091340';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091340';
+import { startSTT } from './voice.js?v=2026091340';
+import { toast } from './ui.js?v=2026091340';
+import { scheduleSynthesis } from './assess.js?v=2026091340';
+import { learnerContext } from './insight.js?v=2026091340';
+import { $, $$ } from './dom.js?v=2026091340';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -21,9 +21,16 @@ function topicMeta(tid) {
   return null;
 }
 // 把主题上下文注入苏格拉底系统提示
+// F2 优化：contextSys 是「静态内容（COACH_SYS + 主题 goal/自测题）+ 已缓存画像」拼成，同样输入必得同样输出，
+// 故按 tid+question+画像版本 记忆化，避免每轮对话重拼大段 COACH_SYS（省 CPU；token 量不变）。
+// 画像变化（getLearnerContextVersion 自增）即失效重建，保证进度变化后自适应提问仍及时刷新。
+const _ctxCache = new Map();
 function contextSys(tid, question) {
+  const key = tid + '::' + (question || '') + '::' + getLearnerContextVersion();
+  const hit = _ctxCache.get(key);
+  if (hit) return hit;
   const m = topicMeta(tid);
-  if (!m) return COACH_SYS + '\n\n' + learnerContext();
+  if (!m) { const s0 = COACH_SYS + '\n\n' + learnerContext(); _ctxCache.set(key, s0); return s0; }
   const { d, t } = m;
   let s = COACH_SYS + '\n\n现在请围绕【' + tid + ' ' + t.name + '】用苏格拉底式引导学习者。';
   s += '\n该主题学习目标：' + t.goal;
@@ -31,6 +38,7 @@ function contextSys(tid, question) {
   if (question) s += '\n当前正在讨论的自测题：' + question;
   s += '\n要求：先问学习者已知什么，再追问引导他自己讲出来；不直接给标准答案；讲偏了先点出差异再用类比纠正；涉及技术/安全/合规/生产建议时提醒需查证官方最新文档。';
   s += '\n\n' + learnerContext();   // 自适应：按学习者整体进度/薄弱区调整本主题的提问深度
+  _ctxCache.set(key, s);
   return s;
 }
 
