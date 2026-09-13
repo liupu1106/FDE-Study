@@ -122,6 +122,8 @@ FDE-Study/
 2. **CORS**：浏览器直连厂商 API（教练/Whisper）可能遇 CORS。页面底部可选「本地代理」把 Base 改 `http://localhost:8787`。
 3. **Whisper 需 API Key**：未配时自动退回浏览器 Web Speech（仅 Chrome/Edge，zh-CN 受限）。
 4. **跨设备同步已落地（路线② 房间名式）**：线上（workbuddy.host）与本地（localhost）是不同 origin、localStorage 互不可见，但已接 **WorkBuddy Cloud Service 托管 Database**（appId `wbapp_lW1qu6uVvCMo4GP3KnYyIy`）做免文件的自动同步：`sync_room` 表（`room` 主键 + `payload` JSONB + RLS 匿名可读写，房间名即密钥）。手机/电脑在「同步」弹窗填**同一房间名**点按钮即双向对账合并（复用 `_merge*` 逻辑，与本地一键同步一致）。**无登录页、无 Auth 摩擦**（个人单用户足够安全）。仍保留「导出/导入 JSON 文件」兜底。已知约束：真实同步链路只能在**发布后线上域名**用浏览器验证（无登录、需手机+电脑各开一次填同房间名），localhost 测不了；房间名须用长随机串自留，泄露等同泄露数据。
+
+   ⚠️ **云端后端绑定会周期性自掉**（已实测约 1 小时掉一次，`inspect` 变 `activated:false`）：掉后同步报 `MISSING_CREDENTIALS`，回「开启云服务」让 AI 重新 `activate` 即可（幂等、不重复计费）。非代码问题，是平台会话态/绑定不稳定，下次会话或重部署后都需重新开启。
 5. **`.ssh_deploy/`** 内含部署私钥，已 gitignore，切勿入库或泄露。
 
 ---
