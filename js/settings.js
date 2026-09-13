@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
 // 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091321';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttMode, setSttMode, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091321';
-import { toast } from './ui.js?v=2026091321';
-import { $ } from './dom.js?v=2026091321';
+import { VENDORS, MODELS } from './data.js?v=2026091322';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttMode, setSttMode, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091322';
+import { toast } from './ui.js?v=2026091322';
+import { $ } from './dom.js?v=2026091322';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -51,6 +51,7 @@ function syncForm() {
   $('#cfgSttLang').value = st.lang;
   $('#cfgSttBase').value = st.base || '';
   fillSttModels(st.provider, st.model);   // 先填充模型下拉再设值（否则空 select 无法选中）
+  $('#cfgSttKey').value = st.key || '';   // 回填独立 STT Key（否则保存后弹窗显示空白，误以为没存，且二次保存会用空值覆盖）
   updateSttVisibility();
 }
 
