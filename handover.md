@@ -1,6 +1,6 @@
 # FDE-Study 项目交接文档（Handover）
 
-> 最后更新：2026-09-12 · 版本 `?v=2026091216` · 最新 commit `84b4d19`
+> 最后更新：2026-09-12 · 版本 `?v=2026091224` · 最新 commit `106643f`
 > 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
 
 ---
@@ -21,7 +21,7 @@
 
 | 环境 | 地址 | 状态 |
 |---|---|---|
-| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091216` |
+| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091224` |
 | 旧版 v1–v5 | fde-study-v{1..5}.app.workbuddy.host | ❌ 已全线下线（404） |
 
 > ⚠️ **只保留 v6**。部署必须用「原地更新」保持该链接不变——用户进度存在该 origin 的 `localStorage`，链接一变进度就丢。
@@ -99,12 +99,13 @@ FDE-Study/
 | 今日推荐 | 首页「📌 今日推荐」卡片复用 `store.nextSteps()`（必考 > 核心 > 其余按权重 > 延续在学），按目标+薄弱区排先学哪几个，随进度自动更新（#3 增强） |
 | 反馈→行动闭环 | 实时学习反馈的「薄弱区」每条带「💬 让教练带我补」按钮，点击切到在线教练并预填空缺主题的补强提问（#2 增强） |
 | 重置安全 | 重置进度前自动 `backupCurrent()` 并出现「↩️ 撤销重置」按钮，与「导入同步」的备份+撤销体验一致（#1 增强，原重置不可逆已修复） |
+| 本轮七维优化（2026-09-12） | **用户选定执行的 10 项**（功能/效率/新颖性/实时性/稳定性/同步性/便捷性）：<br>• **F1+N1 自测 AI 出题**：自测 voicebar 新增 `🤖 AI 出题`，复用 `callLLMStream` 按当前域流式生成 2–3 道开放式题插队首（未配模型 toast 提示）。<br>• **F3 八域能力图谱** `renderConceptGraph()`（diagrams.js）：域圆环 + 主题叶节点 + `RELATED` 概念边（16 条），按 `progress` 绿/橙/灰着色，boot 时与标记变更后即时重绘。<br>• **E1 主题匹配加速**：`mentionsTopic` 改用预编译正则缓存（`_idReCache`/`_nameReCache`），消除每次 `new RegExp`；短缩写（如 API）改**大小写不敏感**边界匹配，提升教练/洞察的主题覆盖准确度。<br>• **E2 数据变更防抖**：`setDataListener` 回调统一 150ms 防抖刷新洞察/今日计划/画像/图谱；标记或写笔记后 **2s 触发 `runSynthesisNow`** 即时刷新教练点评。<br>• **N2 待巩固队列升级为 SRS**：`uiState.consolidate` 改为 `{tid,due,reps}` 间隔复习结构（艾宾浩斯式 0/1/3/7/14/30 天），连续 3 次掌握才出队，未掌握 reps 归零并立即重排；`coachTopicHits` 记忆化（按教练版本号 `_coachVer` 重算）供洞察复用。<br>• **N3 学习者画像可视化** `renderProfileVis()`：反馈面板新增八域掌握度横条（`.profile-vis`/`.pv-*`），随进度实时刷新。<br>• **R1 标记/笔记即时刷新点评**：见 E2 的 `runSynthesisNow`。<br>• **S2 后端水合冲突检测**：`initBackendHydrate` 比较本地 `localTs` 与磁盘 `ts`，本地更新优先 `PB.pushState()` 推回，避免旧磁盘覆盖新进度（toast 提示）。<br>• **C1 Esc 关闭弹层**：全局 `keydown` 监听，Esc 一键关闭全部 `.overlay.show`（Enter 发送在 coach.js/studychat.js 已具备）。 |
 
 ---
 
 ## 6. 缓存与部署铁律
 
-- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091216`）。
+- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091224`）。
   - 位置：所有 `<script src>`、`<link>`、以及模块间 `import ... ?v=` 全部要带。
   - 机械替换：用 Node 脚本批量 `split(old).join(new)`，别手改（易漏）。
 - **WorkBuddy 部署**必须用 `updateExistingApp`（原地更新 v6），不能用 `createNewApp`（会换链接→丢进度）。
@@ -137,7 +138,7 @@ FDE-Study/
 
 ```bash
 # 版本号是否一致
-grep -o "2026091216" index.html js/app.js | wc -l
+grep -o "2026091224" index.html js/app.js | wc -l
 # 线上是否最新
 curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
 # 旧版是否全下线（应全 404）

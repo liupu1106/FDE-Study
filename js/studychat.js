@@ -1,15 +1,15 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091216';
-import { callLLMStream, errMsg } from './coach.js?v=2026091216';
-import { callParams, isReady } from './config.js?v=2026091216';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091216';
-import { startSTT } from './voice.js?v=2026091216';
-import { toast } from './ui.js?v=2026091216';
-import { scheduleSynthesis } from './assess.js?v=2026091216';
-import { learnerContext } from './insight.js?v=2026091216';
-import { $, $$ } from './dom.js?v=2026091216';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091224';
+import { callLLMStream, errMsg } from './coach.js?v=2026091224';
+import { callParams, isReady } from './config.js?v=2026091224';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091224';
+import { startSTT } from './voice.js?v=2026091224';
+import { toast } from './ui.js?v=2026091224';
+import { scheduleSynthesis } from './assess.js?v=2026091224';
+import { learnerContext } from './insight.js?v=2026091224';
+import { $, $$ } from './dom.js?v=2026091224';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
