@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow, archiveByDay, exportArchiveMD, exportArchiveJSON } from './store.js?v=2026091323';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091323';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091323';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091323';
-import { initSettings, refreshSettings } from './settings.js?v=2026091323';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091323';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091323';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091323';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091323';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091323';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091323';
-import { $, $$ } from './dom.js?v=2026091323';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML } from './store.js?v=2026091324';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091324';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091324';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091324';
+import { initSettings, refreshSettings } from './settings.js?v=2026091324';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091324';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091324';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091324';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091324';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091324';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091324';
+import { $, $$ } from './dom.js?v=2026091324';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -254,13 +254,15 @@ function renderArchive() {
     return;
   }
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  list.innerHTML = days.map(d => `
-    <div class="archive-day">
-      <label class="archive-day-head">
+  // 默认：最新一天展开，其余收起——列表清爽、点开即看，避免一屏信息过载
+  list.innerHTML = days.map((d, i) => `
+    <div class="archive-day${i === 0 ? ' open' : ''}">
+      <div class="archive-day-head">
+        <button type="button" class="archive-caret" aria-label="展开或收起">▸</button>
         <input type="checkbox" class="archive-chk" value="${d.date}" />
         <span class="archive-date">${d.title}</span>
         <span class="archive-count">${d.count} 条</span>
-      </label>
+      </div>
       <div class="archive-detail">
         ${d.notes.length ? `<div class="ad-sub">📝 笔记 ${d.notes.length}</div>` + d.notes.map(n => `<div class="ad-item">• [${n.tid} ${esc(n.name)}] ${esc(n.text)}</div>`).join('') : ''}
         ${d.socratic.length ? `<div class="ad-sub">💬 苏格拉底对话 ${d.socratic.length}</div>` + d.socratic.map(s => `<div class="ad-item">(${s.role === 'u' ? '我' : '教练'}) [${s.tid} ${esc(s.name)}] ${esc(s.x)}</div>`).join('') : ''}
@@ -269,12 +271,19 @@ function renderArchive() {
     </div>`).join('');
   const sc = $('#archiveSelCount'); if (sc) sc.textContent = String(days.length);
   const allChk = $('#archiveAll'); if (allChk) allChk.checked = false;
+  syncArchiveToggleLabel();
 }
 function selectedArchiveDays() {
   const checked = $$('.archive-chk:checked');
   if (!checked.length) return [];                 // 空选 = 导出全部
   const dates = new Set(checked.map(c => c.value));
   return archiveByDay().filter(d => dates.has(d.date));
+}
+// 「展开全部 / 收起全部」：依据是否还有未展开的天来切换文案与状态
+function syncArchiveToggleLabel() {
+  const btn = $('#archiveToggleAll'); if (!btn) return;
+  const days = $$('.archive-day');
+  btn.textContent = days.some(d => !d.classList.contains('open')) ? '展开全部' : '收起全部';
 }
 $('#archiveAll')?.addEventListener('change', e => { $$('.archive-chk').forEach(c => c.checked = e.target.checked); });
 $('#archiveList')?.addEventListener('change', e => {
@@ -283,6 +292,21 @@ $('#archiveList')?.addEventListener('change', e => {
     const sc = $('#archiveSelCount'); if (sc) sc.textContent = String(n);
   }
 });
+// 折叠交互：点箭头或日期文字切换当天展开/收起（点复选框只改选中，不折叠）
+$('#archiveList')?.addEventListener('click', e => {
+  const day = e.target.closest('.archive-day');
+  if (!day) return;
+  if (e.target.closest('.archive-caret') || e.target.classList.contains('archive-date')) {
+    day.classList.toggle('open');
+    syncArchiveToggleLabel();
+  }
+});
+$('#archiveToggleAll')?.addEventListener('click', () => {
+  const days = $$('.archive-day');
+  const anyClosed = days.some(d => !d.classList.contains('open'));
+  days.forEach(d => d.classList.toggle('open', anyClosed));
+  syncArchiveToggleLabel();
+});
 $('#archiveExportMd')?.addEventListener('click', () => {
   const { name, text } = exportArchiveMD(selectedArchiveDays());
   showExportModal(name, text, 'text/markdown');
@@ -290,6 +314,10 @@ $('#archiveExportMd')?.addEventListener('click', () => {
 $('#archiveExportJson')?.addEventListener('click', () => {
   const { name, text } = exportArchiveJSON(selectedArchiveDays());
   showExportModal(name, text, 'application/json');
+});
+$('#archiveExportHtml')?.addEventListener('click', () => {
+  const { name, text } = exportArchiveHTML(selectedArchiveDays());
+  showExportModal(name, text, 'text/html');
 });
 
 /* ---------- 搜索 + 状态过滤 ---------- */

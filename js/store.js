@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091323';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091323';
-import * as PB from './persist-backend.js?v=2026091323';
-import * as CFG from './config.js?v=2026091323';
-import { toast } from './ui.js?v=2026091323';
+import { $ } from './dom.js?v=2026091324';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091324';
+import * as PB from './persist-backend.js?v=2026091324';
+import * as CFG from './config.js?v=2026091324';
+import { toast } from './ui.js?v=2026091324';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091323';
+export const APP_VERSION = '2026091324';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -601,6 +601,77 @@ export function exportArchiveJSON(days) {
   const all = (days && days.length) ? days : archiveByDay();
   const { y, M, D } = nowParts();
   return { name: `fde-study-archive-${y}${M}${D}.json`, text: JSON.stringify(all, null, 2) };
+}
+/* 带样式的独立 HTML 归档：内联 CSS、用原生 <details> 实现按天可折叠，离线打开即排版清爽、易读。
+   适合导出后直接双击在浏览器查看 / 打印 / 分享。 */
+export function exportArchiveHTML(days) {
+  const all = (days && days.length) ? days : archiveByDay();
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const gen = new Date().toISOString().slice(0, 10);
+  const roleTag = r => r === 'u'
+    ? '<span class="role u">我</span>'
+    : '<span class="role a">教练</span>';
+  const br = s => esc(s).replace(/\n+/g, '<br>');
+  const dayCards = !all.length
+    ? '<p class="empty">（暂无带时间戳的学习内容）</p>'
+    : all.map((d, i) => `
+      <details class="day"${i === 0 ? ' open' : ''}>
+        <summary><span class="d-title">${esc(d.title)}</span><span class="d-count">${d.count} 条</span></summary>
+        <div class="day-body">
+          ${d.notes.length ? `<h3>📝 笔记 <small>${d.notes.length}</small></h3>` + d.notes.map(n => `<div class="item"><span class="tid">${esc(n.tid)} ${esc(n.name)}</span><div class="txt">${br(n.text)}</div></div>`).join('') : ''}
+          ${d.socratic.length ? `<h3>💬 苏格拉底对话 <small>${d.socratic.length}</small></h3>` + d.socratic.map(s => `<div class="item">${roleTag(s.role)}<span class="tid">${esc(s.tid)} ${esc(s.name)}</span><div class="txt">${br(s.x)}</div></div>`).join('') : ''}
+          ${d.coach.length ? `<h3>🤖 在线教练 <small>${d.coach.length}</small></h3>` + d.coach.map(c => `<div class="item">${roleTag(c.role)}<div class="txt">${br(c.x)}</div></div>`).join('') : ''}
+        </div>
+      </details>`).join('');
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDE-Study 每日学习归档</title>
+<style>
+  :root{--bg:#f6f8fc;--panel:#fff;--ink:#1f2733;--muted:#6b7686;--line:#e6eaf0;--brand:#2f6df6;--brand-soft:#eaf1ff;--brand-ink:#1d4ed8;--ai:#6d28d9;--ai-bg:#f3f0ff;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;padding:34px 16px;}
+  .wrap{max-width:880px;margin:0 auto;}
+  header.top h1{font-size:22px;margin:0 0 6px;}
+  header.top p{color:var(--muted);margin:0 0 22px;font-size:13.5px;}
+  details.day{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:0 0 12px;overflow:hidden;box-shadow:0 4px 18px rgba(31,39,51,.06);}
+  details.day>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:15px 18px;font-weight:700;user-select:none;}
+  details.day>summary::-webkit-details-marker{display:none;}
+  details.day>summary::before{content:"▸";color:var(--brand);font-size:13px;transition:transform .2s;display:inline-block;}
+  details.day[open]>summary::before{transform:rotate(90deg);}
+  details.day>summary{transition:background .15s;border-radius:14px}
+  details.day>summary:hover{background:var(--brand-soft)}
+  .d-title{flex:0 0 auto;}
+  .d-count{margin-left:auto;color:var(--muted);font-weight:600;font-size:13px;background:var(--brand-soft);border-radius:20px;padding:2px 12px;}
+  .day-body{padding:2px 18px 18px;border-top:1px solid var(--line);}
+  h3{font-size:14px;margin:18px 0 8px;color:var(--brand-ink);}
+  h3 small{color:var(--muted);font-weight:600;margin-left:6px;font-size:12px;}
+  .item{display:flex;flex-wrap:wrap;gap:6px 10px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;margin:6px 0;font-size:14px;}
+  .item .txt{flex:1 1 100%;color:var(--ink);word-break:break-word;}
+  .tid{color:var(--brand-ink);font-weight:700;font-size:12.5px;background:var(--brand-soft);border-radius:7px;padding:1px 8px;}
+  .role{font-size:11.5px;font-weight:700;border-radius:20px;padding:1px 9px;}
+  .role.u{background:#e6f0ff;color:#1d4ed8;}
+  .role.a{background:var(--ai-bg);color:var(--ai);}
+  .empty{color:var(--muted);background:var(--brand-soft);border:1px dashed var(--line);border-radius:10px;padding:16px;}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:26px;}
+  @media print{body{background:#fff;padding:0}details.day{box-shadow:none;break-inside:avoid}details.day>summary::before{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>📅 FDE-Study 每日学习归档</h1>
+    <p>自动按天聚合（📝 笔记 · 💬 苏格拉底对话 · 🤖 在线教练）· 生成于 ${esc(gen)}</p>
+  </header>
+  ${dayCards}
+  <footer>由 FDE-Study 生成 · 单文件离线打开，无需联网</footer>
+</div>
+</body>
+</html>`;
+  const { y, M, D } = nowParts();
+  return { name: `fde-study-archive-${y}${M}${D}.html`, text: html };
 }
 
 /* ---------- 主题（明暗） ---------- */
