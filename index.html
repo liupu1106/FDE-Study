@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091313">
+<link rel="stylesheet" href="css/styles.css?v=2026091315">
 </head>
 <body>
 <header class="top">
@@ -378,7 +378,22 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
       <div class="sync-note" id="syncNowStatus" style="display:none"></div>
     </div>
 
-    <div class="sync-divider"><span>或 · 跨设备 / 云端搬运</span></div>
+    <div class="sync-divider"><span>☁ 云端同步（手机 ⇄ 电脑）</span></div>
+    <div class="sync-oneline" id="cloudOneLine">
+      <div class="sync-oneline-head">☁ 云端一键同步</div>
+      <p class="sync-tip sm">把进度推到<b>云端共享槽</b>（一个可公网访问的 server.js 实例：把本项目的 server.js 部署到 CloudRun / 任意可访问地址即可）。手机和电脑填<b>同一个云端地址 + 同一个房间名</b>，点按钮就自动双向对账合并。房间名即「共享密钥」——只有知道它的人能读写同一份。</p>
+      <div class="cloud-cfg">
+        <label>云端地址<input id="cloudUrl" type="text" placeholder="https://你的-server 地址" autocomplete="off" /></label>
+        <label>同步房间<input id="cloudRoom" type="text" placeholder="自定房间名（即共享密钥）" autocomplete="off" /></label>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="cloudPushBtn">☁ 推送到云端</button>
+        <button class="btn" id="cloudPullBtn">⬇️ 从云端拉取</button>
+      </div>
+      <div class="sync-note" id="cloudStatus" style="display:none"></div>
+    </div>
+
+    <div class="sync-divider"><span>或 · 跨设备 / 云端搬运（同步文件）</span></div>
 
     <div class="sync-steps">
       <div class="sync-step"><b>① 在 A 环境导出</b>：点「⬆️ 导出同步文件」，下载一个 <code>fde-study-sync-*.json</code>。</div>
@@ -396,6 +411,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091313"></script>
+<script type="module" src="js/app.js?v=2026091315"></script>
 </body>
 </html>

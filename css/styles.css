@@ -331,6 +331,12 @@ textarea.exp{width:100%;height:240px;font-family:ui-monospace,SFMono-Regular,Men
 
 .sync-divider{display:flex;align-items:center;gap:12px;margin:18px 0 6px;color:var(--muted);font-size:12.5px}
 .sync-divider::before,.sync-divider::after{content:'';flex:1;height:1px;background:var(--line)}
+/* 云端同步：地址 + 房间名 输入布局 */
+.cloud-cfg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 12px}
+.cloud-cfg label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--muted);font-weight:700}
+.cloud-cfg input{width:100%;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:9px 11px;font-size:13px;font-family:inherit;outline:none}
+.cloud-cfg input:focus{border-color:var(--brand)}
+@media(max-width:560px){.cloud-cfg{grid-template-columns:1fr}}
 
 /* ===== 实时学习反馈 ===== */
 .fb-summary{font-size:13.5px;color:var(--muted);background:var(--brand-soft);border:1px solid var(--brand);

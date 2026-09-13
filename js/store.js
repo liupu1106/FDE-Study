@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091313';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091313';
-import * as PB from './persist-backend.js?v=2026091313';
-import * as CFG from './config.js?v=2026091313';
-import { toast } from './ui.js?v=2026091313';
+import { $ } from './dom.js?v=2026091315';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091315';
+import * as PB from './persist-backend.js?v=2026091315';
+import * as CFG from './config.js?v=2026091315';
+import { toast } from './ui.js?v=2026091315';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091313';
+export const APP_VERSION = '2026091315';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -781,6 +781,67 @@ export async function syncNow() {
     ok: true,
     wrote,
     backendHost: location.host || '',
+    counts: {
+      progress: Object.keys(merged.progress).length,
+      learnings: Object.keys(merged.learnings).length,
+      coach: merged.coach.length,
+      ui: Object.keys(merged.ui).length,
+      cfg: Object.keys(merged.cfg).length
+    }
+  };
+}
+
+/* ---------- 云端一键同步：本机 ⇄ 云端共享槽（手机⇄电脑跨设备，双向对账合并不丢数据） ----------
+   适用：把 baseUrl 指向一个可公网访问、实现了 /api/cloud?room= 的 server.js 实例（详见 server.js）。
+   流程：GET 云端当前槽 → 与本地 fullSnapshot 用同一套 _merge* 合并 → 应用到内存+localStorage → POST 合并结果回云端。
+   房间名即密钥：只有填了同一房间名的两端才能读写同一份。合并策略与 syncNow 完全一致（见上）。
+   网络/CORS 失败返回 { ok:false, reason:'network'|'cloud-write', error }，由 UI 提示。 */
+export async function cloudSyncNow(baseUrl, room) {
+  if (!baseUrl || !room) return { ok: false, reason: 'no-config' };
+  const url = (String(baseUrl).replace(/\/+$/, '')) + '/api/cloud?room=' + encodeURIComponent(room);
+
+  let cloud;
+  try {
+    const r = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+    cloud = r.ok ? await r.json() : {};
+  } catch (e) {
+    return { ok: false, reason: 'network', error: String((e && e.message) || e) };
+  }
+  if (!cloud || typeof cloud !== 'object' || Array.isArray(cloud)) cloud = {};
+
+  const local = fullSnapshot();
+  const merged = {
+    progress: _mergeRecords(local.progress, cloud.progress || {}),
+    learnings: _mergeRecords(local.learnings, cloud.learnings || {}),
+    ui: _mergeUi(local.ui, cloud.ui || {}),
+    coach: _mergeCoach(local.coach, cloud.coach || []),
+    cfg: _mergeCfg(local.cfg, cloud.cfg || {}),
+    sttMode: local.sttMode || cloud.sttMode || 'local+ai'
+  };
+
+  // 应用到内存 + localStorage（各 setter 触发本机持久化与实时刷新）
+  setAll(merged.progress, merged.learnings);
+  setUIState(merged.ui);
+  setCoachLog(merged.coach);
+  CFG.setCfg(merged.cfg);
+  CFG.setSttMode(merged.sttMode);
+
+  // 把合并结果写回云端共享槽（保证两端收敛到同一份）
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(merged)
+    });
+    if (!r.ok) return { ok: false, reason: 'cloud-write', status: r.status };
+  } catch (e) {
+    return { ok: false, reason: 'network-write', error: String((e && e.message) || e) };
+  }
+
+  const hadCloud = !!(cloud && (Object.keys(cloud.progress || {}).length || (cloud.coach || []).length || Object.keys(cloud.learnings || {}).length));
+  return {
+    ok: true,
+    pulled: hadCloud,
     counts: {
       progress: Object.keys(merged.progress).length,
       learnings: Object.keys(merged.learnings).length,
