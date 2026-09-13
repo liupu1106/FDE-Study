@@ -1,13 +1,13 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091320';
-import { startSTT } from './voice.js?v=2026091320';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091320';
-import { callParams, isReady } from './config.js?v=2026091320';
-import { COACH_SYS } from './data.js?v=2026091320';
-import { scheduleSynthesis } from './assess.js?v=2026091320';
-import { analyze, learnerContext } from './insight.js?v=2026091320';
-import { $, $$ } from './dom.js?v=2026091320';
+import { toast, showExportModal } from './ui.js?v=2026091321';
+import { startSTT } from './voice.js?v=2026091321';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091321';
+import { callParams, isReady } from './config.js?v=2026091321';
+import { COACH_SYS } from './data.js?v=2026091321';
+import { scheduleSynthesis } from './assess.js?v=2026091321';
+import { analyze, learnerContext } from './insight.js?v=2026091321';
+import { $, $$ } from './dom.js?v=2026091321';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -89,16 +89,17 @@ async function coachSend() {
   appendCoach('u', text);
   setUIState({ coachOpen: true });
   $('#coachText').value = '';
-  const msgs = chatHistory.slice();
-  msgs.push({ role: 'user', content: text });
+  const WINDOW = 12;                                  // A1：只发最近 N 条，避免历史无限膨胀、每轮重复烧 token
+  const windowed = chatHistory.slice(-WINDOW);
+  const msgs = windowed.concat([{ role: 'user', content: text }]);
   // 自适应：把学习者当前画像（进度 / 目标 / 薄弱区）注入系统提示，让教练据此调整提问
   const sys = (c.sys || '').trim() + '\n\n' + learnerContext();
   const aBody = pushMsg('a', '');
   coachCtrl = new AbortController();
   $('#coachStop').style.display = '';
   try {
-    const acc = await callLLMStream({ ...c, sys, msgs, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
-    chatHistory = msgs.concat([{ role: 'assistant', content: acc }]);
+    const acc = await callLLMStream({ ...c, sys, msgs, maxTokens: 1000, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
+    chatHistory = windowed.concat([{ role: 'user', content: text }, { role: 'assistant', content: acc }]);
     appendCoach('a', acc);
     // 自动评估：合并到「单次合成」——防抖后由 scheduleSynthesis 一次 LLM 同时更新雷达 + 教练点评
     scheduleSynthesis({ isCoach: true, transcript: text + '\n' + acc });
@@ -115,7 +116,7 @@ async function coachSummarize() {
   if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
   const log = getCoachLog();
   if (!log.length) { toast('还没有教练对话可总结'); return; }
-  const transcript = log.map(m => (m.role === 'u' ? '我' : '教练') + '：' + m.x).join('\n');
+  const transcript = log.slice(-20).map(m => (m.role === 'u' ? '我' : '教练') + '：' + m.x).join('\n');   // D1：只取最近 20 条，长对话省 token
   const a = analyze();
   const weakList = a.weak.map(x => `${x.t.id} ${x.t.name}`);
   const box = $('#coachSummaryBox');
@@ -140,6 +141,7 @@ async function coachSummarize() {
     const acc = await callLLMStream({
       ...c, sys,
       msgs: [{ role: 'user', content: transcript }],
+      maxTokens: 300,
       onDelta: t => { if (textEl) textEl.textContent = t; }
     });
     setCoachSummary(acc.trim());

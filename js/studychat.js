@@ -1,15 +1,15 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091320';
-import { callLLMStream, errMsg } from './coach.js?v=2026091320';
-import { callParams, isReady } from './config.js?v=2026091320';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091320';
-import { startSTT } from './voice.js?v=2026091320';
-import { toast } from './ui.js?v=2026091320';
-import { scheduleSynthesis } from './assess.js?v=2026091320';
-import { learnerContext } from './insight.js?v=2026091320';
-import { $, $$ } from './dom.js?v=2026091320';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091321';
+import { callLLMStream, errMsg } from './coach.js?v=2026091321';
+import { callParams, isReady } from './config.js?v=2026091321';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091321';
+import { startSTT } from './voice.js?v=2026091321';
+import { toast } from './ui.js?v=2026091321';
+import { scheduleSynthesis } from './assess.js?v=2026091321';
+import { learnerContext } from './insight.js?v=2026091321';
+import { $, $$ } from './dom.js?v=2026091321';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -87,14 +87,15 @@ function buildChat(tid, question, mountEl) {
     if (!text) return;
     const c = cfg();
     if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
-    const msgs = hist[tid].slice(); msgs.push({ role: 'user', content: text });
+    const WINDOW = 12;                                  // A1：只发最近 N 条，避免历史无限膨胀、每轮重复烧 token（评估/总结也读这份窗口，C1/D1 一并生效）
+    const windowed = hist[tid].slice(-WINDOW);
+    const msgs = windowed.concat([{ role: 'user', content: text }]);
     addBubble(box, 'u', text);
     const aBody = addBubble(box, 'a', '');
     ctrls[tid] = new AbortController(); stop.style.display = '';
-    callLLMStream({ ...c, sys: contextSys(tid, question), msgs, signal: ctrls[tid].signal, onDelta: t => { aBody.textContent = t; } })
+    callLLMStream({ ...c, sys: contextSys(tid, question), msgs, maxTokens: 1000, signal: ctrls[tid].signal, onDelta: t => { aBody.textContent = t; } })
       .then(r => {
-        hist[tid].push({ role: 'user', content: text });
-        hist[tid].push({ role: 'assistant', content: r });
+        hist[tid] = windowed.concat([{ role: 'user', content: text }, { role: 'assistant', content: r }]);
         appendLog(tid, 'u', text);
         appendLog(tid, 'a', r);
         // 自动评估：合并到「单次合成」——防抖后由 scheduleSynthesis 一次 LLM 同时更新雷达 + 教练点评
@@ -125,7 +126,7 @@ function buildChat(tid, question, mountEl) {
     const sys = COACH_SYS + '\n请把下面这段 FDE 学习对话提炼成 3–5 句中文总结：学习者今天在这个主题上弄懂了什么、还有哪个点模糊。只输出总结本身。';
     const aBody = addBubble(box, 'a', '');
     let acc = '';
-    callLLMStream({ ...c, sys, msgs: [{ role: 'user', content: transcript }], onDelta: t => { aBody.textContent = t; } })
+    callLLMStream({ ...c, sys, msgs: [{ role: 'user', content: transcript }], maxTokens: 300, onDelta: t => { aBody.textContent = t; } })
       .then(r => { noteTa.value = r.trim(); noteWrap.style.display = 'block'; toast('已生成总结，可修改后存为笔记'); })
       .catch(e => { aBody.textContent = errMsg(e); });
   });
