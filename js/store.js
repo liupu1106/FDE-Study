@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091326';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091326';
-import * as PB from './persist-backend.js?v=2026091326';
-import * as CFG from './config.js?v=2026091326';
-import { toast } from './ui.js?v=2026091326';
+import { $ } from './dom.js?v=2026091327';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091327';
+import * as PB from './persist-backend.js?v=2026091327';
+import * as CFG from './config.js?v=2026091327';
+import { toast } from './ui.js?v=2026091327';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091326';
+export const APP_VERSION = '2026091327';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -56,9 +56,10 @@ export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringif
 /* ---------- 数据变更通知：任一学习动作（标记掌握/写笔记/聊天/导入）后触发回调 ----------
    用于驱动「实时学习反馈」面板自动刷新，做到不手动点就实时更新。 */
 let _onData = null;
+let _applyingRemote = false;   // 远端同步合并期间为 true，notifyData 据此跳过 LLM 合成（只刷确定性面板，省 token）
 export function setDataListener(fn) { _onData = (typeof fn === 'function') ? fn : null; }
 export function notifyData() {
-  if (_onData) { try { _onData(); } catch (e) {} }
+  if (_onData) { try { _onData(_applyingRemote); } catch (e) {} }
 }
 
 // 整体替换（导入用）：进度 + 笔记
@@ -945,11 +946,17 @@ export async function syncNow() {
   };
 
   // 应用到内存 + localStorage（各 setter 会触发本机持久化与实时刷新）
-  setAll(merged.progress, merged.learnings);
-  setUIState(merged.ui);
-  setCoachLog(merged.coach);
-  CFG.setCfg(merged.cfg);
-  CFG.setSttMode(merged.sttMode);
+  // 期间置 _applyingRemote，使 notifyData 只刷确定性面板、不触发 LLM 合成（自动拉取每 30s 不该烧 token）
+  _applyingRemote = true;
+  try {
+    setAll(merged.progress, merged.learnings);
+    setUIState(merged.ui);
+    setCoachLog(merged.coach);
+    CFG.setCfg(merged.cfg);
+    CFG.setSttMode(merged.sttMode);
+  } finally {
+    _applyingRemote = false;
+  }
 
   // 立即把合并结果写回本地服务器磁盘（保证三方一致，不依赖防抖）
   let wrote = false;
