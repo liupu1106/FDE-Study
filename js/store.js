@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091340';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091340';
-import * as PB from './persist-backend.js?v=2026091340';
-import * as CFG from './config.js?v=2026091340';
-import { toast } from './ui.js?v=2026091340';
+import { $ } from './dom.js?v=2026091360';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091360';
+import * as PB from './persist-backend.js?v=2026091360';
+import * as CFG from './config.js?v=2026091360';
+import { toast } from './ui.js?v=2026091360';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091340';
+export const APP_VERSION = '2026091360';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -46,6 +46,13 @@ export function setUIState(patch) {
   PB.pushState();
 }
 export function clearUIState() { uiState = {}; try { localStorage.removeItem(UISTATE_KEY); } catch (e) {} PB.pushState(); }
+
+// 登出时清本机浏览器里的学习数据，避免下个账户看到上一账户的本地残留（串号）。保留 fde-theme（UI 偏好）。
+export function clearLocalStudyData() {
+  [KEY, LKEY, UISTATE_KEY, LTS_KEY, CKEY, COACH_SUM_KEY, BACKUP_KEY].forEach(k => {
+    try { localStorage.removeItem(k); } catch (e) {}
+  });
+}
 
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function loadLearnings() { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { return {}; } }

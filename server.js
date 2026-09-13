@@ -22,12 +22,26 @@ const http = require('node:http');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const PUBLIC = __dirname;
 // 数据目录：默认在项目 data/；若 Railway 挂载了持久卷（RAILWAY_VOLUME_MOUNT_PATH），用卷内 data/ 保证跨重启不丢同步数据
 const VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
 const DATA_DIR = VOL ? path.join(VOL, 'data') : path.join(PUBLIC, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
+const USERS_DIR = path.join(DATA_DIR, 'users');
+
+// 会话签名密钥：优先环境变量；否则落到磁盘 data/.session_secret，保证重启后会话不失效
+const SESSION_SECRET = (() => {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const f = path.join(DATA_DIR, '.session_secret');
+  try { return fs.readFileSync(f, 'utf8').trim(); }
+  catch (e) {
+    const s = crypto.randomBytes(32).toString('hex');
+    try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(f, s, { mode: 0o600 }); } catch (_) {}
+    return s;
+  }
+})();
 
 const PORT = Number(process.argv[2]) || Number(process.env.PORT) || 4173;
 
@@ -66,6 +80,100 @@ function sendJSON(res, code, obj) {
   res.end(body);
 }
 
+// ====== 多账户鉴权（精简版甲：用户名+密码 scrypt + 签名 httpOnly cookie 会话；零新依赖） ======
+function parseCookies(req) {
+  const h = req.headers.cookie; if (!h) return {};
+  const out = {};
+  h.split(';').forEach(c => { const i = c.indexOf('='); if (i < 0) return; const k = c.slice(0, i).trim(); const v = c.slice(i + 1).trim(); if (k) out[k] = decodeURIComponent(v); });
+  return out;
+}
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(pw, salt, 64).toString('hex');
+  return salt + '$' + hash;
+}
+function verifyPassword(pw, stored) {
+  if (!stored || stored.indexOf('$') < 0) return false;
+  const [salt, hash] = stored.split('$');
+  const calc = crypto.scryptSync(pw, salt, 64).toString('hex');
+  const a = Buffer.from(hash, 'hex'), b = Buffer.from(calc, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function uidOf(username) { return crypto.createHash('sha256').update(String(username).toLowerCase()).digest('hex').slice(0, 32); }
+// 会话令牌含版本号 sessionVer（写入 user.json），登出时自增版本即可让旧令牌签名失效（无状态也能真正登出）
+async function signSession(uid) {
+  const u = await readUser(uid);
+  const ver = (u && u.sessionVer) || 0;
+  const payload = uid + '.' + ver;
+  return payload + '.' + crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+}
+function uidFromToken(token) {
+  if (!token || token.indexOf('.') < 0) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [uid, ver, sig] = parts;
+  const expect = crypto.createHmac('sha256', SESSION_SECRET).update(uid + '.' + ver).digest('hex');
+  const a = Buffer.from(sig || '', 'hex'), b = Buffer.from(expect, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return uid;
+}
+async function uidFromReq(req) {
+  const c = parseCookies(req);
+  const uid = uidFromToken(c.sid);
+  if (!uid) return null;
+  // 比对当前用户的会话版本：登出会自增 sessionVer，使旧令牌签名失效（真正的无状态登出）
+  const u = await readUser(uid);
+  if (!u || (u.sessionVer || 0) !== Number(String(c.sid).split('.')[1] || 0)) return null;
+  return uid;
+}
+function cookieSecure(req) {
+  return req.socket.encrypted || (req.headers['x-forwarded-proto'] === 'https') || !!process.env.RAILWAY_PUBLIC_DOMAIN;
+}
+function setSessionCookie(res, token, req) {
+  const parts = ['sid=' + token, 'HttpOnly', 'SameSite=Lax', 'Path=/'];
+  if (cookieSecure(req)) parts.push('Secure');
+  parts.push('Max-Age=2592000');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function clearSessionCookie(res) { res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0'); }
+async function readUser(uid) {
+  try { return JSON.parse(await fsp.readFile(path.join(USERS_DIR, uid, 'user.json'), 'utf8')); } catch (e) { return null; }
+}
+async function writeUserState(uid, obj) {
+  const dir = path.join(USERS_DIR, uid);
+  await fsp.mkdir(dir, { recursive: true });
+  const f = path.join(dir, 'state.json');
+  const tmp = f + '.tmp';
+  await fsp.writeFile(tmp, JSON.stringify(obj, null, 2), 'utf8');
+  await fsp.rename(tmp, f);
+}
+async function readUserState(uid) {
+  try { return JSON.parse(await fsp.readFile(path.join(USERS_DIR, uid, 'state.json'), 'utf8')); } catch (e) { return null; }
+}
+// 登录失败轻量限速（内存，单 IP 1 分钟 ≤5 次，挡随手爆破；朋友规模够用）
+const _loginFails = new Map();
+function loginRateOK(ip) {
+  const now = Date.now(); const w = _loginFails.get(ip);
+  if (!w || now - w.t > 60000) { _loginFails.set(ip, { t: now, n: 1 }); return true; }
+  w.n++; return w.n <= 5;
+}
+// 首次注册认领旧全局 state.json（迁移 pu 原有进度），仅当还没有任何用户时
+async function maybeClaimLegacy(uid) {
+  try {
+    let users = [];
+    try { users = await fsp.readdir(USERS_DIR); } catch (e) {}
+    // 仅当「除自己外没有任何其他用户」时才认领旧进度（注册自身目录已先建好，故排除自己）
+    if (users.filter(u => u !== uid).length) return;
+    const legacy = path.join(DATA_DIR, 'state.json');
+    let data; try { data = JSON.parse(await fsp.readFile(legacy, 'utf8')); } catch (e) { return; }
+    if (data && typeof data === 'object') {
+      await writeUserState(uid, data);
+      await fsp.rename(legacy, legacy + '.migrated').catch(() => {});
+      console.log('[auth] 已将旧全局进度迁移到首个账户 ' + uid);
+    }
+  } catch (e) {}
+}
+
 // 解析 DashScope 录音文件转写结果：从 JSON 提取纯文本正文。
 // 兼容：transcripts[].sentences[].words/text、直接 transcription 字符串、纯文本。
 function parseDashscope(rawText) {
@@ -95,10 +203,12 @@ const server = http.createServer(async (req, res) => {
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); res.end('bad url'); return; }
 
-  // ---------- API: 进度状态（落盘到 data/state.json） ----------
+  // ---------- API: 进度状态（按用户隔离，落盘到 data/users/<uid>/state.json） ----------
   if (url.pathname === '/api/state') {
+    const uid = await uidFromReq(req);
+    if (!uid) { sendJSON(res, 401, { ok: false, error: 'unauthorized' }); return; }
     if (req.method === 'GET') {
-      const st = await readState();
+      const st = await readUserState(uid);
       sendJSON(res, 200, st || {});
       return;
     }
@@ -114,7 +224,7 @@ const server = http.createServer(async (req, res) => {
         try {
           const obj = JSON.parse(body);
           if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('not an object');
-          await writeState(obj);
+          await writeUserState(uid, obj);
           sendJSON(res, 200, { ok: true });
         } catch (e) {
           sendJSON(res, 400, { ok: false, error: 'invalid json' });
@@ -130,6 +240,7 @@ const server = http.createServer(async (req, res) => {
   // 背景：DashScope 文件转写要求音频以公网 URL 提供（input.file_urls），浏览器 Blob 直传不行。
   // 故由本服务暂存音频并暴露公网 URL 给 DashScope 回拉，全程复用视频字幕项目的已验证逻辑。
   if (url.pathname === '/api/asr') {
+    if (!(await uidFromReq(req))) { sendJSON(res, 401, { ok: false, error: 'unauthorized' }); return; }
     const origin = req.headers.origin || '*';
     res.setHeader('Access-Control-Allow-Origin', origin === '*' ? '*' : origin);
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -213,6 +324,54 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // ---------- API: 账户鉴权（精简版甲：用户名+密码，scrypt 哈希，签名 httpOnly cookie 会话） ----------
+  if (url.pathname.startsWith('/api/auth/')) {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    if (url.pathname === '/api/auth/me') {
+      if (req.method !== 'GET') { res.writeHead(405); res.end(); return; }
+      const uid = await uidFromReq(req);
+      if (!uid) { sendJSON(res, 401, { ok: false, error: 'unauthorized' }); return; }
+      const u = await readUser(uid);
+      sendJSON(res, 200, { ok: true, uid, username: u ? u.username : '' });
+      return;
+    }
+    if (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login') {
+      if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 1e5) req.destroy(); });
+      req.on('end', async () => {
+        try {
+          const { username, password } = JSON.parse(body || '{}');
+          if (!/^[A-Za-z0-9_]{3,32}$/.test(username || '')) { sendJSON(res, 400, { ok: false, error: '用户名需 3-32 位字母/数字/下划线' }); return; }
+          if (!password || password.length < 6) { sendJSON(res, 400, { ok: false, error: '密码至少 6 位' }); return; }
+          const uid = uidOf(username);
+          if (url.pathname === '/api/auth/register') {
+            if (await readUser(uid)) { sendJSON(res, 409, { ok: false, error: '用户名已存在' }); return; }
+            await fsp.mkdir(path.join(USERS_DIR, uid), { recursive: true });
+            await fsp.writeFile(path.join(USERS_DIR, uid, 'user.json'), JSON.stringify({ username, pwHash: hashPassword(password), sessionVer: 0 }), 'utf8');
+            await maybeClaimLegacy(uid);
+            setSessionCookie(res, await signSession(uid), req);
+            sendJSON(res, 200, { ok: true, uid, username });
+          } else {
+            if (!loginRateOK(ip)) { sendJSON(res, 429, { ok: false, error: '尝试过于频繁，请稍后再试' }); return; }
+            const u = await readUser(uid);
+            if (!u || !verifyPassword(password, u.pwHash)) { sendJSON(res, 401, { ok: false, error: '用户名或密码错误' }); return; }
+            setSessionCookie(res, await signSession(uid), req);
+            sendJSON(res, 200, { ok: true, uid, username });
+          }
+        } catch (e) { sendJSON(res, 400, { ok: false, error: '请求格式错误' }); }
+      });
+      return;
+    }
+    if (url.pathname === '/api/auth/logout') {
+      if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
+      const uid = await uidFromReq(req);
+      if (uid) { const u = await readUser(uid); if (u) { u.sessionVer = (u.sessionVer || 0) + 1; await fsp.writeFile(path.join(USERS_DIR, uid, 'user.json'), JSON.stringify(u), 'utf8'); } }
+      clearSessionCookie(res); sendJSON(res, 200, { ok: true }); return;
+    }
+    res.writeHead(404); res.end(); return;
+  }
+
   // ---------- 静态文件 ----------
   let pathname = decodeURIComponent(url.pathname);
   if (pathname === '/') pathname = '/index.html';
@@ -243,9 +402,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log('FDE-Study 本地服务已启动：');
+  console.log('FDE-Study 本地服务已启动（多账户版）：');
   console.log('  ➜  打开  http://localhost:' + PORT + '/');
-  console.log('  ➜  进度自动保存在  ' + STATE_FILE);
+  console.log('  ➜  进度按用户隔离保存在  ' + path.join(DATA_DIR, 'users', '<uid>', 'state.json'));
   console.log('  ➜  关闭/重启服务器、关机重启电脑都不会丢进度（数据在磁盘文件里）');
-  console.log('  ➜  本机自用即可，勿长期暴露到公网。Ctrl+C 停止。');
+  console.log('  ➜  建议仅可信人员使用；暴露公网请确保域名 HTTPS + 强密码。Ctrl+C 停止。');
 });

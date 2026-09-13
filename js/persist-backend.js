@@ -23,6 +23,7 @@ export async function detectBackend(timeoutMs = 700) {
     const r = await fetch('/api/state', {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
       cache: 'no-store',
       signal: ctrl.signal
     });
@@ -50,6 +51,7 @@ export async function refreshBackendState(timeoutMs = 1500) {
     const r = await fetch('/api/state', {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
       cache: 'no-store',
       signal: ctrl.signal
     });
@@ -75,6 +77,7 @@ export async function forcePush() {
     const r = await fetch('/api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(merged)
     });
     return r.ok;

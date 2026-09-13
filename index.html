@@ -4,13 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091340">
+<link rel="stylesheet" href="css/styles.css?v=2026091360">
 </head>
 <body>
 <header class="top">
   <div class="topbar">
     <div class="logo"><span class="dot"></span>FDE-Study 学习平台</div>
     <div class="spacer"></div>
+    <div class="userbox" id="userBox" style="display:none">
+      <span class="user-ava">👤</span><span id="userName">我</span>
+      <button class="btn ghost" id="userLogout">登出</button>
+    </div>
     <button class="btn" id="settingsBtn" title="全局模型配置（自学 / 自测 / 在线教练 共用）">⚙️ 模型设置</button>
     <button class="btn primary" id="exportSummaryBtn">导出学习总结</button>
     <button class="btn" id="exportPdfBtn">📄 导出 PDF</button>
@@ -415,8 +419,27 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
     <div class="sync-note" id="syncNote" style="display:none"></div>
   </div>
 </div>
+<!-- 账户登录 / 注册（精简版甲：用户名+密码，会话靠 httpOnly cookie） -->
+<div class="overlay" id="authOverlay">
+  <div class="modal auth-modal">
+    <h3>FDE-Study 账户</h3>
+    <div class="auth-tabs">
+      <button class="auth-tab on" id="authTabLogin" type="button">登录</button>
+      <button class="auth-tab" id="authTabRegister" type="button">注册</button>
+    </div>
+    <p class="auth-hint" id="authHint"></p>
+    <div class="auth-form">
+      <input id="authUser" placeholder="用户名（≥3 位）" autocomplete="username" />
+      <input id="authPass" type="password" placeholder="密码（≥6 位）" autocomplete="current-password" />
+    </div>
+    <div class="auth-err" id="authErr"></div>
+    <button class="btn primary auth-submit" id="authSubmit" type="button">登录</button>
+    <input type="hidden" id="authMode" value="login" />
+    <p class="auth-foot">每个账户独立存档，数据仅存于服务器磁盘，不上传任何第三方。</p>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091340"></script>
+  <script type="module" src="js/app.js?v=2026091360"></script>
 </body>
 </html>

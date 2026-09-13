@@ -1,13 +1,13 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091340';
-import { startSTT } from './voice.js?v=2026091340';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091340';
-import { callParams, isReady } from './config.js?v=2026091340';
-import { COACH_SYS } from './data.js?v=2026091340';
-import { scheduleSynthesis } from './assess.js?v=2026091340';
-import { analyze, learnerContext } from './insight.js?v=2026091340';
-import { $, $$ } from './dom.js?v=2026091340';
+import { toast, showExportModal } from './ui.js?v=2026091360';
+import { startSTT } from './voice.js?v=2026091360';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091360';
+import { callParams, isReady } from './config.js?v=2026091360';
+import { COACH_SYS } from './data.js?v=2026091360';
+import { scheduleSynthesis } from './assess.js?v=2026091360';
+import { analyze, learnerContext } from './insight.js?v=2026091360';
+import { $, $$ } from './dom.js?v=2026091360';
 
 let chatHistory = [];
 let coachCtrl = null;
