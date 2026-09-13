@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091316';
-import { DOMAINS, mentionsTopic } from './data.js?v=2026091316';
-import { $ } from './dom.js?v=2026091316';
+import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091317';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091317';
+import { $ } from './dom.js?v=2026091317';
 
 let aiText = '';
 let aiPending = false;

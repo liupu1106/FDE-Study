@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow } from './store.js?v=2026091316';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091316';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091316';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091316';
-import { initSettings, refreshSettings } from './settings.js?v=2026091316';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091316';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091316';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091316';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091316';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091316';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091316';
-import { $, $$ } from './dom.js?v=2026091316';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow } from './store.js?v=2026091317';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091317';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091317';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091317';
+import { initSettings, refreshSettings } from './settings.js?v=2026091317';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091317';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091317';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091317';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091317';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091317';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091317';
+import { $, $$ } from './dom.js?v=2026091317';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -162,11 +162,14 @@ async function doCloudSync() {
     cloudStatus('ok', '✅ 云端同步完成' + (res.pulled ? '（已与云端双向合并）' : '（已写入云端，当前云端为空）') + '：进度 ' + c.progress + ' · 笔记 ' + c.learnings + ' · 对话 ' + c.coach + ' · 展开 ' + c.ui + ' · 配置 ' + c.cfg + ' 条');
     toast('云端同步完成');
   } else {
+    const raw = (res && res.error && String(res.error)) || '';
+    const isCredMissing = /MISSING_CREDENTIALS|Credentials missing/i.test(raw);
     const msg = res && res.reason === 'no-config' ? '请先填同步房间'
       : res && res.reason === 'no-cloud' ? '云端后端未就绪（SDK 未加载或网络不通），请刷新页面重试'
-      : (res && (res.reason === 'network' || res.reason === 'network-write')) ? '连不上云端（网络不通 / 房间名不匹配）：' + (res.error || res.reason)
-      : res && res.reason === 'cloud-write' ? '云端写入失败：' + (res.error || res.status || '未知')
-      : '云端同步失败：' + ((res && res.error) || '未知错误');
+      : isCredMissing ? '⚠️ 云端服务未开启：本页面依赖的云端后端当前处于关闭状态。请让我重新发起「开启云服务」（会弹授权框，点允许），开启后即可同步。'
+      : (res && (res.reason === 'network' || res.reason === 'network-write')) ? '连不上云端（网络不通）：' + raw
+      : res && res.reason === 'cloud-write' ? '云端写入失败：' + raw
+      : '云端同步失败：' + (raw || '未知错误');
     cloudStatus('warn', msg);
     toast('云端同步未执行（见提示）');
   }
