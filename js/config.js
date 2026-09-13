@@ -148,6 +148,7 @@ export function applyConfigFile(obj) {
     sttProvider: stt.provider === 'whisper' ? 'whisper' : 'browser',
     sttLang: typeof stt.lang === 'string' ? stt.lang : 'zh-CN',
     sttBase: typeof stt.base === 'string' ? stt.base : '',
+    sttKey: typeof stt.key === 'string' ? stt.key : '',
     sttModel: (typeof stt.model === 'string' && stt.model) ? stt.model : 'whisper-1'
   });
   const p = vendorPreset(vendor);
