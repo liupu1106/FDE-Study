@@ -1,12 +1,12 @@
 // ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
-import { DOMAINS } from './data.js?v=2026091223';
-import { progress, save, setUIState, getConsolidate, addConsolidate, removeConsolidate, clearConsolidate } from './store.js?v=2026091223';
-import { renderDomains, markStatus } from './render.js?v=2026091223';
-import { tts, startSTT } from './voice.js?v=2026091223';
-import { mountTestChat } from './studychat.js?v=2026091223';
-import { callLLMStream } from './coach.js?v=2026091223';
-import { toast } from './ui.js?v=2026091223';
-import { $, $$ } from './dom.js?v=2026091223';
+import { DOMAINS } from './data.js?v=2026091216';
+import { progress, save, setUIState, getConsolidate, getConsolidateItems, addConsolidate, removeConsolidate, clearConsolidate, setConsolidateReviewed } from './store.js?v=2026091216';
+import { renderDomains, markStatus } from './render.js?v=2026091216';
+import { tts, startSTT } from './voice.js?v=2026091216';
+import { mountTestChat } from './studychat.js?v=2026091216';
+import { callLLMStream, errMsg } from './coach.js?v=2026091216';
+import { toast } from './ui.js?v=2026091216';
+import { $, $$ } from './dom.js?v=2026091216';
 
 let testDomain = null;
 let testQueue = [];
@@ -83,9 +83,10 @@ export function initSelfTest() {
     const r = e.target.dataset.r;
     const it = testQueue[testIdx];
     markStatus(it.tid, r);
-    // 待巩固：完全不会→进队列；已掌握→自动移出队列
+    // 待巩固：完全不会→进队列；已掌握/在学→按 SRS 更新复习间隔
     if (r === 'todo') { addConsolidate(it.tid); toast('已加入「待巩固」：' + it.tid); }
-    if (r === 'ok' && getConsolidate().includes(it.tid)) { removeConsolidate(it.tid); toast('已移出「待巩固」：' + it.tid); }
+    if (r === 'ok') setConsolidateReviewed(it.tid, true);    // SRS：已掌握→延长下次复习间隔（连续 3 次掌握自动移出）
+    if (r === 'mid') setConsolidateReviewed(it.tid, false);  // 在学→保持/立即到期，尽快回看
     renderConsolidate();
     if (testDomain) setUIState({ selfTest: { domainId: testDomain.id, idx: testIdx, queue: testQueue } });
     const hint = {
@@ -100,6 +101,28 @@ export function initSelfTest() {
   $('#testRead').addEventListener('click', () => {
     const it = testQueue[testIdx];
     if (it) tts(`自测题：${it.q}`);
+  });
+
+  // F1/N1：AI 动态出题——复用已接好的流式调用，按当前域生成开放式自测题并插到队首
+  $('#aiQuizBtn')?.addEventListener('click', () => {
+    if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key'); return; }
+    const d = testDomain;
+    if (!d || d.id === '__consol') { toast('先选一个能力域，再让 AI 出题'); return; }
+    const c = callParams();
+    const topics = d.topics.map(t => `${t.id} ${t.name}`).join('；');
+    const sys = '你是 FDE 考官。基于下列主题，出 2–3 道考察"能否讲清楚"的开放式自测题（要能引发讲解，不要选择题）。只输出一个 JSON 数组，例如 ["题1","题2"]，不要其他内容。';
+    const qEl = $('#testQ'); const old = qEl ? qEl.textContent : '';
+    if (qEl) qEl.textContent = '🤖 出题中…';
+    callLLMStream({ ...c, sys, msgs: [{ role: 'user', content: '主题：' + topics }], maxTokens: 220, temperature: 0.8, onDelta: t => { if (qEl) qEl.textContent = '🤖 ' + t; } })
+      .then(r => {
+        const m = r.match(/\[[\s\S]*?\]/); const arr = m ? JSON.parse(m[0]) : null;
+        if (!Array.isArray(arr) || !arr.length) { if (qEl) qEl.textContent = old; toast('出题失败，稍后重试'); return; }
+        const added = arr.slice(0, 3).map((q, i) => ({ tid: d.topics[i % d.topics.length].id, name: d.name, q: String(q), ai: true }));
+        testQueue = added.concat(testQueue);
+        testIdx = 0; showTestQ();
+        toast('🤖 已出 ' + added.length + ' 题，插到队首');
+      })
+      .catch(e => { if (qEl) qEl.textContent = old; toast(errMsg(e)); });
   });
 
   let lastVoice = '';
@@ -143,13 +166,15 @@ export function renderConsolidate() {
   }));
 }
 
-// 一键巩固复习：只刷「待巩固」里的题（跨域混合）
+// 一键巩固复习：只刷「待巩固」里的题（跨域混合）；到期项（due<=now）优先排前
 export function startConsolidateReview() {
   const ids = getConsolidate();
   if (!ids.length) { toast('没有待巩固项'); return; }
   const topics = [];
   DOMAINS.forEach(d => d.topics.forEach(t => { if (ids.includes(t.id)) topics.push(t); }));
   if (!topics.length) { clearConsolidate(); renderConsolidate(); toast('待巩固项已失效，已清空'); return; }
+  const dueMap = {}; getConsolidateItems().forEach(x => { dueMap[x.tid] = x.due || 0; });
+  topics.sort((a, b) => (dueMap[a.id] || 0) - (dueMap[b.id] || 0));   // 到期早的排前
   testDomain = { id: '__consol', name: '待巩固复习', topics };
   testQueue = [];
   topics.forEach(t => t.q.forEach(q => testQueue.push({ tid: t.id, name: t.name, q })));
@@ -158,5 +183,5 @@ export function startConsolidateReview() {
   showTestQ();
   $$('#testDomains .btn').forEach(b => b.style.outline = '');
   setUIState({ selfTest: { domainId: '__consol', idx: testIdx, queue: testQueue } });
-  toast('开始巩固复习：共 ' + testQueue.length + ' 题');
+  toast('开始巩固复习：共 ' + testQueue.length + ' 题（到期优先）');
 }

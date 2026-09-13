@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091223';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091223';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091223';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091223';
-import { initSettings, refreshSettings } from './settings.js?v=2026091223';
-import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091223';
-import { renderImpactRing } from './diagrams.js?v=2026091223';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091223';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091223';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091223';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091223';
-import { $, $$ } from './dom.js?v=2026091223';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091216';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091216';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091216';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091216';
+import { initSettings, refreshSettings } from './settings.js?v=2026091216';
+import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091216';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091216';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091216';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091216';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091216';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091216';
+import { $, $$ } from './dom.js?v=2026091216';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -144,6 +144,12 @@ $('#filterChips').addEventListener('click', e => {
 /* ---------- 模态框遮罩点击关闭 ---------- */
 $('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeModal(); });
 
+/* ---------- C1：Esc 关闭最上层弹窗/模态（确认 / 设置 / 同步 / 导出） ---------- */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  $$('.overlay.show').forEach(o => o.classList.remove('show'));
+});
+
 /* ---------- 接上上次进度：自动恢复会话位置（在全部渲染完成后调用） ---------- */
 function restoreSession() {
   const ui = getUIState();
@@ -184,7 +190,15 @@ function mountInsight() {
     const b = e.target.closest('.fb-go');
     if (b) openCoachTopic(b.dataset.tid);
   });
-  setDataListener(() => { refreshInsight(); renderTodayPlan(); });        // 笔记/标记变更实时刷新确定性面板 + 今日推荐
+  // 笔记/标记变更实时刷新确定性面板 + 今日推荐；防抖避免连点全量重渲染
+  let _insTimer = null, _noteTimer = null;
+  setDataListener(() => {
+    if (_insTimer) clearTimeout(_insTimer);
+    _insTimer = setTimeout(() => { refreshInsight(); renderTodayPlan(); renderProfileVis(); renderConceptGraph(); }, 150);
+    // R1：标记/笔记后刷新「教练点评」，让反馈面板与最新进度一致（assess 自带 15s 节流；无对话上下文时不烧 LLM）
+    if (_noteTimer) clearTimeout(_noteTimer);
+    _noteTimer = setTimeout(() => { if (isReady()) runSynthesisNow(); }, 2000);
+  });
   refreshInsight();                                                       // 首屏立即出结果（确定性分析，无需模型）
   renderTodayPlan();
 }
@@ -223,6 +237,7 @@ async function boot() {
   initCoach();                     // 在线教练：绑定对话相关事件
   applyTheme(getTheme());          // 主题
   renderImpactRing();              // 生产影响环节点
+  renderConceptGraph();            // F3 八域能力图谱
   renderDomains();                 // 八域课程地图
   renderStats();                   // 进度环 + 雷达
   renderTestDomains();             // 自测域按钮

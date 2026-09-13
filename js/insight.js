@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState } from './store.js?v=2026091223';
-import { DOMAINS, mentionsTopic } from './data.js?v=2026091223';
-import { $ } from './dom.js?v=2026091223';
+import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091216';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091216';
+import { $ } from './dom.js?v=2026091216';
 
 let aiText = '';
 let aiPending = false;
@@ -13,7 +13,7 @@ function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
-// 一个主题的实时信号
+// 一个主题的实时信号（coachTopicHits 已缓存，避免每次刷新全量过滤教练记录）
 function sig(t) {
   const st = progress[t.id] || 'todo';
   const L = learnings[t.id] || {};
@@ -21,7 +21,7 @@ function sig(t) {
   const noteLen = note.length;
   const logs = (L.logs || []).length;
   // 在线教练对话里提到过该主题（按 id 或名称匹配，粗粒度但够用）
-  const coachMentions = getCoachLog().filter(c => c.x && mentionsTopic(t, c.x)).length;
+  const coachMentions = coachTopicHits().hits.get(t.id) || 0;
   return { st, noteLen, logs, coachMentions };
 }
 

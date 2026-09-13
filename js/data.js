@@ -6,16 +6,27 @@ export const STAT_CLASS = { todo: 's-todo', mid: 's-mid', ok: 's-ok' };
 
 // 精确判断一段文本是否"提到"某主题：避免子串误判（如 A.1 嵌在别的数里、短主题名巧合出现）。
 // id 用前后非数字/点的边界；名称按长度：≥4 字直接包含即可，短名也要求边界。
+// 性能：正则按 id / name 预编译并缓存，避免每次调用都 new RegExp（教练记录大时影响明显）。
+const _idReCache = new Map();
+const _nameReCache = new Map();
+function _escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function _idReFor(id) {
+  let r = _idReCache.get(id);
+  if (!r) { r = new RegExp('(^|[^0-9.])' + _escRe(id) + '([^0-9.]|$)'); _idReCache.set(id, r); }
+  return r;
+}
+function _nameReFor(name) {
+  let r = _nameReCache.get(name);
+  if (!r) { r = new RegExp('(^|[^一-龥A-Za-z0-9])' + _escRe(name) + '([^一-龥A-Za-z0-9]|$)', 'i'); _nameReCache.set(name, r); }
+  return r;
+}
 export function mentionsTopic(t, text) {
   if (!t || !text) return false;
-  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const idRe = new RegExp('(^|[^0-9.])' + esc(t.id) + '([^0-9.]|$)');
-  if (idRe.test(text)) return true;
+  if (_idReFor(t.id).test(text)) return true;
   if (t.name) {
     if (t.name.length >= 4) return text.includes(t.name);   // 长名直接包含（几乎无误判）
     if (/[A-Za-z0-9]/.test(t.name)) {                         // 短名且含字母/数字：要求词边界，避免被更长 alnum token 包含（如 api 命中 myapi）
-      const nameRe = new RegExp('(^|[^一-龥A-Za-z0-9])' + esc(t.name) + '([^一-龥A-Za-z0-9]|$)');
-      return nameRe.test(text);
+      return _nameReFor(t.name).test(text);
     }
     return text.includes(t.name);                            // 短中文名：直接包含即可（中文无词边界，"自治"≠"治理"子串本就不同）
   }
@@ -197,3 +208,24 @@ export const MODELS = {
   ollama: ['llama3.1', 'qwen2.5', 'mistral', 'deepseek-r1'],
   custom: []
 };
+
+// 主题关系边（用于「🕸 能力图谱」可视化）：[主题A, 主题B, 关系说明]
+// 只挑有真实知识承继/配合关系的成对主题，避免图过密。
+export const RELATED = [
+  ['A.1', 'A.2', '基础概念'],
+  ['A.1', 'A.3', '衍生能力'],
+  ['A.2', 'A.3', '支撑检索/智能体'],
+  ['A.3', 'C.1', 'RAG 工程落地'],
+  ['A.3', 'C.2', 'Agent 工程落地'],
+  ['A.4', 'F.1', '幻觉→安全'],
+  ['A.4', 'F.2', '边界→合规'],
+  ['B.1', 'D.1', '场景→原型'],
+  ['B.2', 'D.2', '场景→生产'],
+  ['C.1', 'E.1', '评测 RAG'],
+  ['C.2', 'E.2', '评测 Agent'],
+  ['D.1', 'D.2', '原型→生产'],
+  ['D.2', 'E.2', '生产→运维'],
+  ['E.1', 'E.2', '评测→运维'],
+  ['F.1', 'G.1', '安全→行业'],
+  ['G.1', 'H.1', '行业→角色']
+];

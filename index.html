@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091223">
+<link rel="stylesheet" href="css/styles.css?v=2026091216">
 </head>
 <body>
 <header class="top">
@@ -76,6 +76,7 @@
     <h2>📊 实时学习反馈</h2>
     <p class="desc">实时梳理你当前的学习结果：哪里学扎实了、哪里还薄弱要补。每条都注明<b>好在哪里 / 不好在哪里</b>，跟着你的进度自动更新（标记掌握、写笔记、和教练聊天都会即时刷新）。</p>
     <div class="fb-summary" id="fbSummary">加载中…</div>
+    <div id="profileVis" class="profile-vis"></div>
     <div class="feedback-grid">
       <div class="card fb-card good">
         <h3>✅ 学得好（扎实区）</h3>
@@ -143,6 +144,7 @@
           <button class="mic" id="testMic" title="语音作答" aria-label="语音作答">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
           </button>
+          <button class="btn mini" id="aiQuizBtn" title="让 AI 按当前域出开放式自测题">🤖 AI 出题</button>
         </div>
         <div class="stt-live" id="testLive"></div>
         <div class="tchat" id="testChat" style="display:none"></div>
@@ -192,6 +194,11 @@
             </g>
           </svg>
           <p class="cap" style="margin-top:6px">Discover→Frame→Build→Govern→Operate→Compound，每转一圈把现场经验沉淀为可复用平台能力。</p>
+        </div>
+        <div class="card diag">
+          <h3>🕸 八域能力图谱（F3）</h3>
+          <p class="cap">域按圆环排布，主题是叶节点，连线表示知识承继/配合关系；圆点颜色随你的掌握度实时变化（绿=已掌握 / 橙=在学 / 灰=未开始）。</p>
+          <div id="conceptGraph"></div>
         </div>
       </div>
     </section>
@@ -377,6 +384,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091223"></script>
+<script type="module" src="js/app.js?v=2026091216"></script>
 </body>
 </html>

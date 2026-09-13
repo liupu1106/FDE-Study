@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091223';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091223';
-import * as PB from './persist-backend.js?v=2026091223';
-import * as CFG from './config.js?v=2026091223';
-import { toast } from './ui.js?v=2026091223';
+import { $ } from './dom.js?v=2026091216';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091216';
+import * as PB from './persist-backend.js?v=2026091216';
+import * as CFG from './config.js?v=2026091216';
+import { toast } from './ui.js?v=2026091216';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091223';
+export const APP_VERSION = '2026091216';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -33,10 +33,15 @@ export let learnings = loadLearnings();
 const UISTATE_KEY = 'fde-study-ui-v1';
 let uiState = loadUIState();
 function loadUIState() { try { return JSON.parse(localStorage.getItem(UISTATE_KEY)) || {}; } catch (e) { return {}; } }
+// 本地最近变更时间戳（用于后端水合冲突检测：取较新者，避免旧磁盘覆盖新进度）
+const LTS_KEY = 'fde-local-ts';
+let localTs = Number(localStorage.getItem(LTS_KEY) || 0);
+function touchLocal() { localTs = Date.now(); try { localStorage.setItem(LTS_KEY, String(localTs)); } catch (e) {} }
 export function getUIState() { return uiState; }
 export function setUIState(patch) {
   if (patch && typeof patch === 'object') Object.assign(uiState, patch);
   uiState.lastTs = new Date().toISOString();
+  touchLocal();
   try { localStorage.setItem(UISTATE_KEY, JSON.stringify(uiState)); } catch (e) {}
   PB.pushState();
 }
@@ -45,8 +50,8 @@ export function clearUIState() { uiState = {}; try { localStorage.removeItem(UIS
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function loadLearnings() { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { return {}; } }
 
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} PB.pushState(); notifyData(); }
-export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} PB.pushState(); notifyData(); }
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} touchLocal(); PB.pushState(); notifyData(); }
+export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringify(learnings)); } catch (e) {} touchLocal(); PB.pushState(); notifyData(); }
 
 /* ---------- 数据变更通知：任一学习动作（标记掌握/写笔记/聊天/导入）后触发回调 ----------
    用于驱动「实时学习反馈」面板自动刷新，做到不手动点就实时更新。 */
@@ -58,20 +63,45 @@ export function notifyData() { if (_onData) { try { _onData(); } catch (e) {} } 
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
 export function resetProgress() { progress = {}; save(); }
 
-/* ---------- 待巩固队列（自测「完全不会」自动进，优先回放；跨域持久化在 uiState） ---------- */
-export function getConsolidate() { return Array.isArray(uiState.consolidate) ? uiState.consolidate : []; }
-export function addConsolidate(tid) {
-  const list = getConsolidate().slice();
-  if (!list.includes(tid)) list.push(tid);
+/* ---------- 待巩固队列（自测「完全不会」自动进，优先回放；间隔复习 SRS；跨域持久化在 uiState） ----------
+   结构：uiState.consolidate = [{ tid, due(ms 时间戳), reps(复习轮数) }]
+   due<=now 表示「该复习了」；复习后按 reps 延长间隔（艾宾浩斯式）。兼容旧版字符串数组。 */
+const DAY = 86400000;
+function _normItem(x) {
+  if (typeof x === 'string') return { tid: x, due: 0, reps: 0 };
+  return { tid: x.tid, due: x.due || 0, reps: x.reps || 0 };
+}
+function _intervalFor(reps) { return [0, DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY][Math.min(reps, 5)]; }
+export function getConsolidate() { return (Array.isArray(uiState.consolidate) ? uiState.consolidate : []).map(_normItem).map(x => x.tid); }
+export function getConsolidateItems() { return (Array.isArray(uiState.consolidate) ? uiState.consolidate : []).map(_normItem); }
+export function addConsolidate(tid, due) {
+  const list = getConsolidateItems();
+  const it = list.find(x => x.tid === tid);
+  if (it) { it.due = (typeof due === 'number') ? due : Date.now(); }
+  else list.push({ tid, due: (typeof due === 'number') ? due : Date.now(), reps: 0 });
   setUIState({ consolidate: list });
   return list;
+}
+// SRS：复习后更新间隔（ok 延长、todo 立即到期）；连续 3 次掌握视为已固化，移出待巩固
+export function setConsolidateReviewed(tid, mastered) {
+  const list = getConsolidateItems();
+  const it = list.find(x => x.tid === tid);
+  if (!it) return;
+  if (mastered) {
+    it.reps += 1;
+    if (it.reps >= 3) { removeConsolidate(tid); return; }
+    it.due = Date.now() + _intervalFor(it.reps);
+  } else {
+    it.reps = 0; it.due = Date.now();
+  }
+  setUIState({ consolidate: list });
 }
 export function removeConsolidate(tid) {
-  const list = getConsolidate().filter(x => x !== tid);
-  setUIState({ consolidate: list });
-  return list;
+  setUIState({ consolidate: getConsolidateItems().filter(x => x.tid !== tid) });
 }
 export function clearConsolidate() { setUIState({ consolidate: [] }); }
+// 到期数量（due<=now），用于首页徽标
+export function consolidateDueCount() { const n = Date.now(); return getConsolidateItems().filter(x => x.due <= n).length; }
 
 /* ---------- 学习笔记 / 苏格拉底对话记录 ---------- */
 // learnings[tid] = { note: string, updated: ISO|null, logs: [{t:ISO, role:'u'|'a', x:text}] }
@@ -357,19 +387,40 @@ export function exportSummaryPDF() {
 const CKEY = 'fde-study-coach-v1';
 let coachLog = loadCoach();
 function loadCoach() { try { return JSON.parse(localStorage.getItem(CKEY)) || []; } catch (e) { return []; } }
+// 教练记录版本号：任何变更都自增，coachTopicHits 据此决定是否需要重算（避免每次刷新全量重算）
+let _coachVer = 0;
+function _bumpCoach() { _coachVer++; }
 export function getCoachLog() { return coachLog; }
 export function appendCoach(role, text) {
   coachLog.push({ t: new Date().toISOString(), role, x: text });
   try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
+  touchLocal(); _bumpCoach();
   PB.pushState();
   notifyData();
 }
-export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} PB.pushState(); }
+export function resetCoachLog() { coachLog = []; try { localStorage.removeItem(CKEY); } catch (e) {} _bumpCoach(); PB.pushState(); }
 
 /* ---------- 在线教练对话 AI 总结（持久化，供「导出学习总结」引用） ---------- */
 const COACH_SUM_KEY = 'fde-study-coach-summary-v1';
 export function setCoachSummary(text) { try { localStorage.setItem(COACH_SUM_KEY, text || ''); } catch (e) {} }
 export function getCoachSummary() { try { return localStorage.getItem(COACH_SUM_KEY) || ''; } catch (e) { return ''; } }
+
+// 教练对话「主题命中」缓存：任一条教练记录变更（_coachVer 自增）才重算，
+// 一次遍历得出 { hits: Map<tid,次数>, covered: Set<tid> }，供 sig()（每主题计数）与 digest（覆盖集）共用，
+// 避免每次刷新都 O(主题数×教练记录数) 全量过滤 + 重复编译正则。
+let _hitsCache = null, _coveredCache = null, _hitsVer = -1;
+export function coachTopicHits() {
+  if (_hitsVer === _coachVer) return { hits: _hitsCache, covered: _coveredCache };
+  const hits = new Map(), covered = new Set();
+  for (const m of coachLog) {
+    if (!m.x) continue;
+    for (const d of DOMAINS) for (const t of d.topics) {
+      if (mentionsTopic(t, m.x)) { hits.set(t.id, (hits.get(t.id) || 0) + 1); covered.add(t.id); }
+    }
+  }
+  _hitsCache = hits; _coveredCache = covered; _hitsVer = _coachVer;
+  return { hits, covered };
+}
 
 // 在线教练对话梳理：覆盖的主题 / 问答对（供 buildSummary 与导出使用）
 export function coachConversationDigest() {
@@ -377,15 +428,14 @@ export function coachConversationDigest() {
   if (!log.length) return null;
   const userTurns = log.filter(m => m.role === 'u').length;
   const coachTurns = log.filter(m => m.role === 'a').length;
-  const covered = [];
-  DOMAINS.forEach(d => d.topics.forEach(t => {
-    if (log.some(m => m.x && mentionsTopic(t, m.x))) covered.push(t);
-  }));
+  const { covered } = coachTopicHits();
+  const coveredTopics = [];
+  DOMAINS.forEach(d => d.topics.forEach(t => { if (covered.has(t.id)) coveredTopics.push(t); }));
   const exchanges = [];
   for (let i = 0; i < log.length - 1; i++) {
     if (log[i].role === 'u' && log[i + 1].role === 'a') exchanges.push({ q: log[i].x, a: log[i + 1].x });
   }
-  return { total: log.length, userTurns, coachTurns, covered, exchanges };
+  return { total: log.length, userTurns, coachTurns, covered: coveredTopics, exchanges };
 }
 
 /* ---------- 对话导出：带样式 HTML / 不带样式纯文本 MD ---------- */
@@ -495,10 +545,18 @@ export function applyTheme(t) {
 }
 export function getTheme() { return localStorage.getItem('fde-theme') || 'light'; }
 
-/* ---------- 后端水合：用本地服务器磁盘状态覆盖内存 + localStorage（后端优先） ---------- */
+/* ---------- 后端水合：用本地服务器磁盘状态覆盖内存 + localStorage（冲突检测：取较新者） ---------- */
+// 关键修正：原先「后端永远优先」会在「导入同步文件后未等磁盘刷新就被旧磁盘覆盖」时丢进度。
+// 现比较后端写入时间(st.ts) 与本地最近变更时间(localTs)：本地更新则保留本地并回推后端，避免旧磁盘覆盖新进度。
 export function initBackendHydrate() {
   const st = PB.getBackendState();
   if (!st) return false;
+  const backendTs = st.ts ? new Date(st.ts).getTime() : 0;
+  if (backendTs && localTs && backendTs < localTs) {
+    PB.pushState();   // 本地更新：把本地进度推回后端，保证下次启动一致
+    toast('已采用本机最新进度（检测到本地比服务器磁盘更新，未覆盖）');
+    return false;
+  }
   let changed = false;
   if (st.progress && typeof st.progress === 'object') { progress = st.progress; save(); changed = true; }
   if (st.learnings && typeof st.learnings === 'object') { learnings = st.learnings; saveLearnings(); changed = true; }
@@ -508,6 +566,7 @@ export function initBackendHydrate() {
     changed = true;
   }
   if (Array.isArray(st.coach)) { coachLog = st.coach; try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {} changed = true; }
+  if (changed) toast('已从本地服务器磁盘恢复进度');
   return changed;
 }
 
@@ -562,6 +621,7 @@ export function hasBackup() { try { return !!localStorage.getItem(BACKUP_KEY); }
 export function setCoachLog(arr) {
   coachLog = Array.isArray(arr) ? arr : [];
   try { localStorage.setItem(CKEY, JSON.stringify(coachLog)); } catch (e) {}
+  touchLocal(); _bumpCoach();
   PB.pushState();
 }
 
