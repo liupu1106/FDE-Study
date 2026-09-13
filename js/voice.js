@@ -1,9 +1,9 @@
 // ====== voice.js · 语音能力（浏览器原生 Web Speech + 可选 Whisper API） ======
 // 纠错复用全局模型配置（config.js 的 callParams / isReady），由调用方注入 correctFn，
 // 避免 voice.js 反向 import coach.js 造成循环依赖。
-import { toast } from './ui.js?v=2026091315';
-import { callParams, isReady, getSttMode, getSttCfg } from './config.js?v=2026091315';
-import { localCorrect } from './correct.js?v=2026091315';
+import { toast } from './ui.js?v=2026091316';
+import { callParams, isReady, getSttMode, getSttCfg } from './config.js?v=2026091316';
+import { localCorrect } from './correct.js?v=2026091316';
 
 // 语音识别纠错系统提示：只改同音/近音错别字与标点，保留原意与专业术语，不扩写不回答
 const CORRECT_SYS = `你是语音识别纠错器。用户刚用语音输入了一段话（以中文为主，可能夹杂英文专业术语，如 FDE、MCP、API、Agent、Anthropic、部署、评估、prompt、token）。
