@@ -24,7 +24,9 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 
 const PUBLIC = __dirname;
-const DATA_DIR = path.join(PUBLIC, 'data');
+// 数据目录：默认在项目 data/；若 Railway 挂载了持久卷（RAILWAY_VOLUME_MOUNT_PATH），用卷内 data/ 保证跨重启不丢同步数据
+const VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
+const DATA_DIR = VOL ? path.join(VOL, 'data') : path.join(PUBLIC, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const CLOUD_DIR = path.join(DATA_DIR, 'cloud');
 

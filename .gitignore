@@ -4,6 +4,8 @@ fde-study-progress.json
 
 # 本地服务器运行时状态（落盘进度，不应入库）
 data/
+node_modules/
+*.log
 
 # 系统 / 编辑器
 .DS_Store

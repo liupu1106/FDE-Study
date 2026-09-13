@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow } from './store.js?v=2026091317';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091317';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091317';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091317';
-import { initSettings, refreshSettings } from './settings.js?v=2026091317';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091317';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091317';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091317';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091317';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091317';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091317';
-import { $, $$ } from './dom.js?v=2026091317';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow } from './store.js?v=2026091318';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091318';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091318';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091318';
+import { initSettings, refreshSettings } from './settings.js?v=2026091318';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091318';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091318';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091318';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091318';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091318';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091318';
+import { $, $$ } from './dom.js?v=2026091318';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -135,23 +135,24 @@ $('#syncNowBtn').addEventListener('click', async () => {
   if (btn) { btn.disabled = false; btn.textContent = '🔁 一键全量同步'; }
 });
 
-// ☁ 云端一键同步：本机 ⇄ 云端共享槽（手机⇄电脑跨设备，双向对账合并不丢数据）
+// ☁ 云端一键同步：本机 ⇄ 自建同步服务器（手机⇄电脑跨设备，双向对账合并不丢数据）
 function cloudCfg() {
-  const cr = $('#cloudRoom');
+  const cu = $('#cloudUrl'), cr = $('#cloudRoom');
+  const url = (cu && cu.value || '').trim();
   const room = (cr && cr.value || '').trim();
-  if (room) setCfg({ cloudRoom: room }); // 即时落盘，且随同步文件一起带走
-  return { room };
+  if (url || room) setCfg({ cloudUrl: url, cloudRoom: room }); // 即时落盘，且随同步文件一起带走
+  return { url, room };
 }
 function cloudStatus(cls, text) { const s = $('#cloudStatus'); if (s) { s.style.display = 'block'; s.className = 'sync-note ' + (cls || 'info'); s.textContent = text; } }
 async function doCloudSync() {
-  const { room } = cloudCfg();
-  if (!room) { cloudStatus('warn', '请先填「同步房间」（房间名即共享密钥，手机电脑要一致）。'); toast('先填同步房间'); return; }
+  const { url, room } = cloudCfg();
+  if (!url || !room) { cloudStatus('warn', '请先填「云端地址」和「同步房间」（地址即你的同步服务器 URL，房间名即共享密钥，手机电脑要一致）。'); toast('先填云端地址和房间名'); return; }
   const pushBtn = $('#cloudPushBtn'), pullBtn = $('#cloudPullBtn');
   if (pushBtn) pushBtn.disabled = true;
   if (pullBtn) pullBtn.disabled = true;
-  cloudStatus('info', '正在与云端对账合并…');
+  cloudStatus('info', '正在与同步服务器对账合并…');
   let res;
-  try { res = await cloudSyncNow(room); }
+  try { res = await cloudSyncNow(url, room); }
   catch (e) { res = { ok: false, reason: 'error', error: String(e) }; }
   if (res && res.ok) {
     // 合并后刷新所有视图，让结果立刻可见
@@ -163,12 +164,9 @@ async function doCloudSync() {
     toast('云端同步完成');
   } else {
     const raw = (res && res.error && String(res.error)) || '';
-    const isCredMissing = /MISSING_CREDENTIALS|Credentials missing/i.test(raw);
-    const msg = res && res.reason === 'no-config' ? '请先填同步房间'
-      : res && res.reason === 'no-cloud' ? '云端后端未就绪（SDK 未加载或网络不通），请刷新页面重试'
-      : isCredMissing ? '⚠️ 云端服务未开启：本页面依赖的云端后端当前处于关闭状态。请让我重新发起「开启云服务」（会弹授权框，点允许），开启后即可同步。'
-      : (res && (res.reason === 'network' || res.reason === 'network-write')) ? '连不上云端（网络不通）：' + raw
-      : res && res.reason === 'cloud-write' ? '云端写入失败：' + raw
+    const msg = res && res.reason === 'no-config' ? '请先填云端地址和同步房间'
+      : (res && (res.reason === 'network' || res.reason === 'network-write')) ? '连不上同步服务器（地址不可达 / CORS / 房间名不匹配）：' + raw
+      : res && res.reason === 'cloud-write' ? '同步服务器写入失败（HTTP ' + (res.status || '?') + '）'
       : '云端同步失败：' + (raw || '未知错误');
     cloudStatus('warn', msg);
     toast('云端同步未执行（见提示）');
@@ -176,9 +174,26 @@ async function doCloudSync() {
   if (pushBtn) pushBtn.disabled = false;
   if (pullBtn) pullBtn.disabled = false;
 }
+function onCloudAuto() {
+  const cu = $('#cloudUrl'), cr = $('#cloudRoom'), ca = $('#cloudAuto');
+  const url = (cu && cu.value || '').trim();
+  const room = (cr && cr.value || '').trim();
+  if (ca && ca.checked) {
+    if (!url || !room) { cloudStatus('warn', '开启自动同步前，请先填「云端地址」和「同步房间」。'); ca.checked = false; return; }
+    const ok = startAutoCloud(url, room);
+    setCfg({ cloudUrl: url, cloudRoom: room, cloudAuto: ok });
+    cloudStatus(ok ? 'ok' : 'warn', ok ? '✅ 已开启自动实时同步：改动自动推、每 8 秒拉取。' : '自动同步启动失败');
+  } else {
+    stopAutoCloud();
+    setCfg({ cloudAuto: false });
+    cloudStatus('info', '已关闭自动实时同步（手动同步仍可用）。');
+  }
+}
 $('#cloudPushBtn').addEventListener('click', doCloudSync);
 $('#cloudPullBtn').addEventListener('click', doCloudSync);
+$('#cloudUrl').addEventListener('input', cloudCfg);
 $('#cloudRoom').addEventListener('input', cloudCfg);
+$('#cloudAuto').addEventListener('change', onCloudAuto);
 
 $('#resetBtn').addEventListener('click', () => {
   openModal('重置全部进度？', '这会清空本机所有"已掌握/在学中"标记。重置前已自动备份，可点「↩️ 撤销重置」恢复。', [

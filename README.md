@@ -110,3 +110,37 @@ FDE 动的是客户真实生产系统、真实数据。以下断言**必须先�
 ## 引用免责
 
 本仓库为个人能力准备用途，内容融合公开认证框架与社区方法论，**非官方教材、非授权材料**。认证内容变动极快，报名 / 引用前请以官方页面为准。如涉及对外发布，请遵循相应出处标注与版权规范。
+
+---
+
+## 跨设备同步（server.js 部署到 Railway）
+
+`server.js` 是**零依赖**（仅 Node 标准库）的小服务，兼做「静态站托管」+「跨设备同步中心」：
+手机/电脑浏览器通过 `GET/POST /api/cloud?room=<房间名>` 读写同一份进度文件，实现近实时共享。
+
+### 本地运行
+```bash
+node server.js            # 默认 http://localhost:4173
+PORT=8080 node server.js  # 自定义端口
+```
+
+### 部署到 Railway（公网，手机⇄电脑共享）
+1. 推到 GitHub（`liupu1106/FDE-Study`）→ [railway.app](https://railway.app) → New Project → Deploy from GitHub repo。
+   或用 CLI：`railway login && railway link && railway up`。
+2. Railway 读 `package.json` 的 `start` 脚本 + `railway.json`，自动 `node server.js`，注入 `process.env.PORT`。
+3. 拿到形如 `https://fde-study-xxx.up.railway.app` 的域名 → 即前端「云端地址」。
+
+**持久化**：Railway 文件系统默认临时，重启会清 `data/`。建一个 Volume 挂载到 `/data`，并设环境变量
+`RAILWAY_VOLUME_MOUNT_PATH=/data`，`server.js` 会把数据写到卷里、重启不丢（不挂卷也能跑，仅同步镜像会重置）。
+
+### 前端用法
+「同步」弹窗填：云端地址 = Railway 域名；同步房间 = 长随机串（即密钥）。点「推/拉」即双向合并；
+勾「自动实时同步」后改动 1.5s 推、每 8s 拉，多端近实时共享。合并按字段时间戳较新者胜，并发不丢数据。
+
+### 接口
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET/POST | `/api/state` | 本地服务器进度快照 |
+| GET/POST | `/api/cloud?room=R` | 某房间共享槽（CORS 放开任意来源，房间名即密钥） |
+
+> 安全：本服务**无登录鉴权**，仅适合个人多设备自用；房间名即密钥，别用弱名、别公开。同步数据不含 API Key。

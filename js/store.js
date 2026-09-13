@@ -1,16 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091317';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091317';
-import * as PB from './persist-backend.js?v=2026091317';
-import * as CFG from './config.js?v=2026091317';
-import { toast } from './ui.js?v=2026091317';
-import { isCloudReady, readRoom, writeRoom } from './cloud.js?v=2026091317';
+import { $ } from './dom.js?v=2026091318';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091318';
+import * as PB from './persist-backend.js?v=2026091318';
+import * as CFG from './config.js?v=2026091318';
+import { toast } from './ui.js?v=2026091318';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091317';
+export const APP_VERSION = '2026091318';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -58,7 +57,10 @@ export function saveLearnings() { try { localStorage.setItem(LKEY, JSON.stringif
    用于驱动「实时学习反馈」面板自动刷新，做到不手动点就实时更新。 */
 let _onData = null;
 export function setDataListener(fn) { _onData = (typeof fn === 'function') ? fn : null; }
-export function notifyData() { if (_onData) { try { _onData(); } catch (e) {} } }
+export function notifyData() {
+  if (_onData) { try { _onData(); } catch (e) {} }
+  if (_autoCloud && !_applyingRemote) _scheduleAutoPush();
+}
 
 // 整体替换（导入用）：进度 + 笔记
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
@@ -792,22 +794,23 @@ export async function syncNow() {
   };
 }
 
-/* ---------- 云端一键同步：本机 ⇄ WorkBuddy 云端数据库（手机⇄电脑跨设备，双向对账合并不丢数据） ----------
-   路线②（房间名式，无登录）：云端槽托管在 WorkBuddy Cloud Service 的 sync_room 表（见 js/cloud.js）。
-   流程：readRoom(房间) → 与本地 fullSnapshot 用同一套 _merge* 合并 → 应用到内存+localStorage → writeRoom(房间) 写回。
-   房间名即密钥：只有填了同一房间名的两端才能读写同一份（个人单用户场景足够）。合并策略与 syncNow 完全一致。
-   失败返回 { ok:false, reason:'no-config'|'no-cloud'|'network'|'cloud-write', error }，由 UI 提示。 */
-export async function cloudSyncNow(room) {
-  if (!room) return { ok: false, reason: 'no-config' };
-  if (!isCloudReady()) return { ok: false, reason: 'no-cloud', error: '云端后端未就绪（SDK 未加载或网络不通）' };
+/* ---------- 云端一键同步：本机 ⇄ 自建同步服务器（手机⇄电脑跨设备，双向对账合并不丢数据） ----------
+   适用：把 baseUrl 指向一个可公网访问、实现了 /api/cloud?room= 的 server.js 实例（本项目自带 server.js，部署到 Railway/云即可）。
+   流程：GET 云端当前房间槽 → 与本地 fullSnapshot 用同一套 _merge* 合并 → 应用到内存+localStorage → POST 合并结果回云端。
+   房间名即密钥：只有填了同一地址+同一房间名的两端才能读写同一份（个人单用户足够安全）。合并策略与 syncNow 完全一致。
+   失败返回 { ok:false, reason:'no-config'|'network'|'cloud-write', error }，由 UI 提示。 */
+export async function cloudSyncNow(baseUrl, room) {
+  if (!baseUrl || !room) return { ok: false, reason: 'no-config' };
+  const url = (String(baseUrl).replace(/\/+$/, '')) + '/api/cloud?room=' + encodeURIComponent(room);
 
-  let cloud = {};
+  let cloud;
   try {
-    const p = await readRoom(room);
-    cloud = p || {};
+    const r = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+    cloud = r.ok ? await r.json() : {};
   } catch (e) {
     return { ok: false, reason: 'network', error: String((e && e.message) || e) };
   }
+  if (!cloud || typeof cloud !== 'object' || Array.isArray(cloud)) cloud = {};
 
   const local = fullSnapshot();
   const merged = {
@@ -826,11 +829,16 @@ export async function cloudSyncNow(room) {
   CFG.setCfg(merged.cfg);
   CFG.setSttMode(merged.sttMode);
 
-  // 把合并结果写回云端（保证两端收敛到同一份）
+  // 把合并结果写回云端共享槽（保证两端收敛到同一份）
   try {
-    await writeRoom(room, merged);
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(merged)
+    });
+    if (!r.ok) return { ok: false, reason: 'cloud-write', status: r.status };
   } catch (e) {
-    return { ok: false, reason: 'cloud-write', error: String((e && e.message) || e) };
+    return { ok: false, reason: 'network-write', error: String((e && e.message) || e) };
   }
 
   const hadCloud = !!(cloud && (Object.keys(cloud.progress || {}).length || (cloud.coach || []).length || Object.keys(cloud.learnings || {}).length));
@@ -846,3 +854,30 @@ export async function cloudSyncNow(room) {
     }
   };
 }
+
+/* ---------- 实时自动同步：每次本地改动自动推、定时拉（实现「不同设备实时共享同一份文件」） ----------
+   startAutoCloud(url, room)：开启后，store.notifyData（任一学习动作）会防抖 1.5s 推一次；同时每 8s 拉一次云端与其它端合并。
+   合并逻辑与 cloudSyncNow 完全一致（_merge*，按时间戳较新者胜），故多端并发也不会互相覆盖丢数据。
+   关闭 stopAutoCloud()。_applyingRemote 防止「拉取应用远端数据」反过来触发推送，避免自循环。 */
+let _autoCloud = null, _autoTimer = null, _autoPoll = null, _applyingRemote = false;
+function _scheduleAutoPush() {
+  if (!_autoCloud || _applyingRemote) return;
+  if (_autoTimer) clearTimeout(_autoTimer);
+  _autoTimer = setTimeout(() => { cloudSyncNow(_autoCloud.url, _autoCloud.room).catch(() => {}); }, 1500);
+}
+export function startAutoCloud(url, room) {
+  if (!url || !room) return false;
+  stopAutoCloud();
+  _autoCloud = { url, room };
+  _autoPoll = setInterval(() => {
+    _applyingRemote = true;
+    cloudSyncNow(url, room).catch(() => {}).finally(() => { _applyingRemote = false; });
+  }, 8000);
+  return true;
+}
+export function stopAutoCloud() {
+  if (_autoTimer) clearTimeout(_autoTimer);
+  if (_autoPoll) clearInterval(_autoPoll);
+  _autoTimer = _autoPoll = null; _autoCloud = null;
+}
+export function isAutoCloud() { return !!_autoCloud; }
