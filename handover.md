@@ -1,6 +1,6 @@
 # FDE-Study 项目交接文档（Handover）
 
-> 最后更新：2026-09-12 · 版本 `?v=2026091310` · 最新 commit `106643f`
+> 最后更新：2026-09-13 · 版本 `?v=2026091310` · 最新 commit `8b8064f`
 > 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
 
 ---
@@ -100,6 +100,7 @@ FDE-Study/
 | 反馈→行动闭环 | 实时学习反馈的「薄弱区」每条带「💬 让教练带我补」按钮，点击切到在线教练并预填空缺主题的补强提问（#2 增强） |
 | 重置安全 | 重置进度前自动 `backupCurrent()` 并出现「↩️ 撤销重置」按钮，与「导入同步」的备份+撤销体验一致（#1 增强，原重置不可逆已修复） |
 | 本轮七维优化（2026-09-12） | **用户选定执行的 10 项**（功能/效率/新颖性/实时性/稳定性/同步性/便捷性）：<br>• **F1+N1 自测 AI 出题**：自测 voicebar 新增 `🤖 AI 出题`，复用 `callLLMStream` 按当前域流式生成 2–3 道开放式题插队首（未配模型 toast 提示）。<br>• **F3 八域能力图谱** `renderConceptGraph()`（diagrams.js）：域圆环 + 主题叶节点 + `RELATED` 概念边（16 条），按 `progress` 绿/橙/灰着色，boot 时与标记变更后即时重绘。<br>• **E1 主题匹配加速**：`mentionsTopic` 改用预编译正则缓存（`_idReCache`/`_nameReCache`），消除每次 `new RegExp`；短缩写（如 API）改**大小写不敏感**边界匹配，提升教练/洞察的主题覆盖准确度。<br>• **E2 数据变更防抖**：`setDataListener` 回调统一 150ms 防抖刷新洞察/今日计划/画像/图谱；标记或写笔记后 **2s 触发 `runSynthesisNow`** 即时刷新教练点评。<br>• **N2 待巩固队列升级为 SRS**：`uiState.consolidate` 改为 `{tid,due,reps}` 间隔复习结构（艾宾浩斯式 0/1/3/7/14/30 天），连续 3 次掌握才出队，未掌握 reps 归零并立即重排；`coachTopicHits` 记忆化（按教练版本号 `_coachVer` 重算）供洞察复用。<br>• **N3 学习者画像可视化** `renderProfileVis()`：反馈面板新增八域掌握度横条（`.profile-vis`/`.pv-*`），随进度实时刷新。<br>• **R1 标记/笔记即时刷新点评**：见 E2 的 `runSynthesisNow`。<br>• **S2 后端水合冲突检测**：`initBackendHydrate` 比较本地 `localTs` 与磁盘 `ts`，本地更新优先 `PB.pushState()` 推回，避免旧磁盘覆盖新进度（toast 提示）。<br>• **C1 Esc 关闭弹层**：全局 `keydown` 监听，Esc 一键关闭全部 `.overlay.show`（Enter 发送在 coach.js/studychat.js 已具备）。 |
+| 布局优化（2026-09-13） | **反馈面板下移 + 列表限高滚动**：实时学习反馈整块从 Hero 下方第 3 位移到自学面板末尾（查证纪律之后、footer 之前），首屏直接进入「模式 Tab + 域卡片/自测」学习入口；扎实区/薄弱区两栏 `.fb-list` 加 `max-height:340px` + 内部滚动 + 细滚动条，任一国主题数都不无限向下撑；`.feedback-grid` 改 `align-items:start` 两栏顶部对齐。渲染按 id 定位，移动不影响 store 数据变更实时刷新。版本 `?v=2026091310`。 |
 
 ---
 
