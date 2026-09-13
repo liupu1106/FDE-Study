@@ -132,7 +132,13 @@ function _flush() {
 }
 export function pushStateNow() {
   if (timer) { clearTimeout(timer); timer = null; }   // 取消防抖定时器，立即发最终态
-  if (!ready) { pendingAfterReady = true; return; }   // 未 ready：待后端就绪补推（不丢）
+  if (!ready) {
+    pendingAfterReady = true;                          // 待后端就绪补推（不丢）
+    // 主动唤醒后端（冷启动/刚打开）：连通后 _tryFetchBackend/refreshBackendState 成功会 _maybeFlushPending() 自动补推，
+    // 避免「boot 探测失败 → 自动同步未启动 → pending 永远不被 flush」的死局
+    detectBackend(9000, true).catch(() => {});
+    return;
+  }
   _flush();
 }
 function _maybeFlushPending() {

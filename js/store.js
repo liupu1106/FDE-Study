@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091385';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091385';
-import * as PB from './persist-backend.js?v=2026091385';
-import * as CFG from './config.js?v=2026091385';
-import { toast } from './ui.js?v=2026091385';
+import { $ } from './dom.js?v=2026091386';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091386';
+import * as PB from './persist-backend.js?v=2026091386';
+import * as CFG from './config.js?v=2026091386';
+import { toast } from './ui.js?v=2026091386';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091384';
+export const APP_VERSION = '2026091386';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -755,7 +755,7 @@ export function setCoachLog(arr) {
 export function importSync(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
-    r.onload = () => {
+    r.onload = async () => {
       try {
         const obj = JSON.parse(r.result);
         if (!obj || typeof obj !== 'object') throw new Error('结构不合法');
@@ -772,7 +772,14 @@ export function importSync(file) {
         setCoachLog(coach);                               // 教练对话
         if (cfg) CFG.setCfg(cfg);                         // 模型配置（含 Key）
         if (sttMode) CFG.setSttMode(sttMode);             // 语音纠错方式
-        PB.pushStateNow();                                // 立即落盘（不走防抖）；后端未 ready 时待就绪自动补推，根治「导入后下次打开被覆盖」
+        // 确保立刻持久化为最新进度（根治「导入后下次打开被覆盖」）：
+        // 后端就绪则立即强推；未就绪（冷启动/刚打开首屏 hydrate 未完成）先唤醒后端再强推，await 保证落盘后才 resolve。
+        let _persisted = false;
+        try {
+          if (!PB.isBackendReady()) await PB.detectBackend(9000, true).catch(() => {});
+          _persisted = await PB.forcePush();
+        } catch (e) {}
+        if (!_persisted) PB.pushStateNow();               // 兜底：仍未连通则标记 pending，待后端可达自动补推（pushStateNow 已会主动唤醒后端）
         resolve({
           progress: Object.keys(data).length,
           learnings: Object.keys(lrn).length,
