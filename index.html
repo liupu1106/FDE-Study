@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091325">
+<link rel="stylesheet" href="css/styles.css?v=2026091326">
 </head>
 <body>
 <header class="top">
@@ -390,30 +390,13 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
     <div class="sync-storage">当前环境：<b id="syncStorage">…</b></div>
 
     <div class="sync-oneline" id="syncOneLine">
-      <div class="sync-oneline-head">🔁 一键全量同步（本机浏览器 ⇄ 本地服务器磁盘）</div>
-      <p class="sync-tip sm">检测到本地服务器时，一键把浏览器 localStorage 与磁盘 <code>data/state.json</code> 做<b>双向对账合并</b>：按记录时间戳较新者胜、数组并集去重、绝不丢数据，合并后立刻写回磁盘。跨设备/云端仍请用下面的同步文件。</p>
+      <div class="sync-oneline-head">↻ 拉取云端并合并（本机 ⇄ 服务器磁盘，跨设备免重启）</div>
+      <p class="sync-tip sm">检测到服务器时，一键把浏览器 localStorage 与磁盘 <code>data/state.json</code> 做<b>双向对账合并</b>：按记录时间戳较新者胜、数组并集去重、绝不丢数据，合并后立刻写回磁盘。因为磁盘是<b>服务器全局共享</b>的，手机和电脑打开同一地址即自动互通——无需重启。勾选「自动拉取」后每 30 秒静默合并一次，做到无感。</p>
       <div class="row">
-        <button class="btn primary" id="syncNowBtn">🔁 一键全量同步</button>
+        <button class="btn primary" id="syncNowBtn">↻ 拉取云端并合并</button>
+        <label class="auto-toggle"><input id="syncAuto" type="checkbox" /> 自动拉取（每30秒）</label>
       </div>
       <div class="sync-note" id="syncNowStatus" style="display:none"></div>
-    </div>
-
-    <div class="sync-divider"><span>☁ 云端同步（手机 ⇄ 电脑）</span></div>
-    <div class="sync-oneline" id="cloudOneLine">
-      <div class="sync-oneline-head">☁ 云端一键同步（自建同步服务器）</div>
-      <p class="sync-tip sm">把进度同步到<b>你自己部署的公网同步服务器</b>（本项目自带 <code>server.js</code>，部署到 Railway/任意云即可，详见仓库 README）。手机和电脑填<b>同一个云端地址 + 同一个房间名</b>，点按钮就自动双向对账合并；勾选「自动实时同步」后，每次改动自动推、每 8 秒拉一次，多端实时共享同一份。房间名即「共享密钥」——只有知道它的人能读写同一份，建议用长随机串。</p>
-      <div class="cloud-cfg">
-        <label>云端地址<input id="cloudUrl" type="text" placeholder="https://你的同步服务器地址" autocomplete="off" /></label>
-        <label>同步房间<input id="cloudRoom" type="text" placeholder="自定房间名（即共享密钥）" autocomplete="off" /></label>
-      </div>
-      <div class="row" style="align-items:center">
-        <label class="auto-toggle"><input id="cloudAuto" type="checkbox" /> 自动实时同步</label>
-      </div>
-      <div class="row">
-        <button class="btn primary" id="cloudPushBtn">☁ 推送到云端</button>
-        <button class="btn" id="cloudPullBtn">⬇️ 从云端拉取</button>
-      </div>
-      <div class="sync-note" id="cloudStatus" style="display:none"></div>
     </div>
 
     <div class="sync-divider"><span>或 · 跨设备 / 云端搬运（同步文件）</span></div>
@@ -434,6 +417,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091325"></script>
+  <script type="module" src="js/app.js?v=2026091326"></script>
 </body>
 </html>

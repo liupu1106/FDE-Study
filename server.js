@@ -28,7 +28,6 @@ const PUBLIC = __dirname;
 const VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
 const DATA_DIR = VOL ? path.join(VOL, 'data') : path.join(PUBLIC, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
-const CLOUD_DIR = path.join(DATA_DIR, 'cloud');
 
 const PORT = Number(process.argv[2]) || Number(process.env.PORT) || 4173;
 
@@ -116,53 +115,6 @@ const server = http.createServer(async (req, res) => {
           const obj = JSON.parse(body);
           if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('not an object');
           await writeState(obj);
-          sendJSON(res, 200, { ok: true });
-        } catch (e) {
-          sendJSON(res, 400, { ok: false, error: 'invalid json' });
-        }
-      });
-      return;
-    }
-    res.writeHead(405, { 'Content-Type': 'application/json' }); res.end('{"ok":false}');
-    return;
-  }
-
-  // ---------- API: 云端共享槽（跨设备同步，带 CORS，供任意来源前端调用） ----------
-  if (url.pathname === '/api/cloud') {
-    const room = url.searchParams.get('room');
-    if (!room || !/^[A-Za-z0-9._-]{1,64}$/.test(room)) {
-      sendJSON(res, 400, { ok: false, error: 'invalid room (1-64 chars: A-Za-z0-9._-)' });
-      return;
-    }
-    const file = path.join(CLOUD_DIR, room + '.json');
-    // CORS：允许任意来源（房间名即密钥，不依赖同源）；并支持预检
-    const origin = req.headers.origin || '*';
-    res.setHeader('Access-Control-Allow-Origin', origin === '*' ? '*' : origin);
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-
-    if (req.method === 'GET') {
-      try { sendJSON(res, 200, JSON.parse(await fsp.readFile(file, 'utf8'))); }
-      catch (e) { sendJSON(res, 200, {}); } // 没有则返回空对象（首次同步）
-      return;
-    }
-    if (req.method === 'POST' || req.method === 'PUT') {
-      let body = '';
-      let tooBig = false;
-      req.on('data', c => {
-        body += c;
-        if (body.length > 8 * 1024 * 1024) { tooBig = true; req.destroy(); } // 上限 8MB，防滥用
-      });
-      req.on('end', async () => {
-        if (tooBig) { sendJSON(res, 413, { ok: false, error: 'payload too large' }); return; }
-        try {
-          const obj = JSON.parse(body);
-          if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('not an object');
-          await fsp.mkdir(CLOUD_DIR, { recursive: true });
-          const tmp = file + '.tmp';
-          await fsp.writeFile(tmp, JSON.stringify(obj, null, 2), 'utf8');
-          await fsp.rename(tmp, file); // 原子写，避免读一半
           sendJSON(res, 200, { ok: true });
         } catch (e) {
           sendJSON(res, 400, { ok: false, error: 'invalid json' });
@@ -295,7 +247,5 @@ server.listen(PORT, () => {
   console.log('  ➜  打开  http://localhost:' + PORT + '/');
   console.log('  ➜  进度自动保存在  ' + STATE_FILE);
   console.log('  ➜  关闭/重启服务器、关机重启电脑都不会丢进度（数据在磁盘文件里）');
-  console.log('  ➜  云端同步槽：GET/POST ' + 'http://localhost:' + PORT + '/api/cloud?room=<房间名>');
-  console.log('  ➜  把它部署到可公网访问处，即成为手机⇄电脑共用的「云端同步中心」。');
   console.log('  ➜  本机自用即可，勿长期暴露到公网。Ctrl+C 停止。');
 });

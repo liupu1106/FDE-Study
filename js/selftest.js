@@ -1,12 +1,12 @@
 // ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
-import { DOMAINS } from './data.js?v=2026091325';
-import { progress, save, setUIState, getConsolidate, getConsolidateItems, addConsolidate, removeConsolidate, clearConsolidate, setConsolidateReviewed } from './store.js?v=2026091325';
-import { renderDomains, markStatus } from './render.js?v=2026091325';
-import { tts, startSTT } from './voice.js?v=2026091325';
-import { mountTestChat } from './studychat.js?v=2026091325';
-import { callLLMStream, errMsg } from './coach.js?v=2026091325';
-import { toast } from './ui.js?v=2026091325';
-import { $, $$ } from './dom.js?v=2026091325';
+import { DOMAINS } from './data.js?v=2026091326';
+import { progress, save, setUIState, getConsolidate, getConsolidateItems, addConsolidate, removeConsolidate, clearConsolidate, setConsolidateReviewed } from './store.js?v=2026091326';
+import { renderDomains, markStatus } from './render.js?v=2026091326';
+import { tts, startSTT } from './voice.js?v=2026091326';
+import { mountTestChat } from './studychat.js?v=2026091326';
+import { callLLMStream, errMsg } from './coach.js?v=2026091326';
+import { toast } from './ui.js?v=2026091326';
+import { $, $$ } from './dom.js?v=2026091326';
 
 let testDomain = null;
 let testQueue = [];
