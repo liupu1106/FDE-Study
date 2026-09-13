@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDE-Study 每日学习归档</title>
+<style>
+  :root{--bg:#f6f8fc;--panel:#fff;--ink:#1f2733;--muted:#6b7686;--line:#e6eaf0;--brand:#2f6df6;--brand-soft:#eaf1ff;--brand-ink:#1d4ed8;--ai:#6d28d9;--ai-bg:#f3f0ff;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;padding:34px 16px;}
+  .wrap{max-width:880px;margin:0 auto;}
+  header.top h1{font-size:22px;margin:0 0 6px;}
+  header.top p{color:var(--muted);margin:0 0 22px;font-size:13.5px;}
+  details.day{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:0 0 12px;overflow:hidden;box-shadow:0 4px 18px rgba(31,39,51,.06);}
+  details.day>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:15px 18px;font-weight:700;user-select:none;}
+  details.day>summary::-webkit-details-marker{display:none;}
+  details.day>summary::before{content:"▸";color:var(--brand);font-size:13px;transition:transform .2s;display:inline-block;}
+  details.day[open]>summary::before{transform:rotate(90deg);}
+  details.day>summary{transition:background .15s;border-radius:14px}
+  details.day>summary:hover{background:var(--brand-soft)}
+  .d-title{flex:0 0 auto;}
+  .d-count{margin-left:auto;color:var(--muted);font-weight:600;font-size:13px;background:var(--brand-soft);border-radius:20px;padding:2px 12px;}
+  .day-body{padding:2px 18px 18px;border-top:1px solid var(--line);}
+  h3{font-size:14px;margin:18px 0 8px;color:var(--brand-ink);}
+  h3 small{color:var(--muted);font-weight:600;margin-left:6px;font-size:12px;}
+  .item{display:flex;flex-wrap:wrap;gap:6px 10px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;margin:6px 0;font-size:14px;}
+  .item .txt{flex:1 1 100%;color:var(--ink);word-break:break-word;}
+  .tid{color:var(--brand-ink);font-weight:700;font-size:12.5px;background:var(--brand-soft);border-radius:7px;padding:1px 8px;}
+  .role{font-size:11.5px;font-weight:700;border-radius:20px;padding:1px 9px;}
+  .role.u{background:#e6f0ff;color:#1d4ed8;}
+  .role.a{background:var(--ai-bg);color:var(--ai);}
+  .empty{color:var(--muted);background:var(--brand-soft);border:1px dashed var(--line);border-radius:10px;padding:16px;}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:26px;}
+  @media print{body{background:#fff;padding:0}details.day{box-shadow:none;break-inside:avoid}details.day>summary::before{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>📅 FDE-Study 每日学习归档</h1>
+    <p>自动按天聚合（📝 笔记 · 💬 苏格拉底对话 · 🤖 在线教练）· 生成于 2026-09-13（样例预览）</p>
+  </header>
+  
+      <details class="day" open>
+        <summary><span class="d-title">2026-09-13 周日</span><span class="d-count">5 条</span></summary>
+        <div class="day-body">
+          <h3>📝 笔记 <small>1</small></h3><div class="item"><span class="tid">A1 需求拆解与对齐</span><div class="txt">今天搞清了 FDE 的核心定义：前沿部署工程师 = 把前沿 AI 能力&quot;部署&quot;到真实业务里产生价值的人，而不是只做模型。</div></div>
+          <h3>💬 苏格拉底对话 <small>2</small></h3><div class="item"><span class="role u">我</span><span class="tid">A1 需求拆解与对齐</span><div class="txt">FDE 和普通的 AI 工程师最大区别是什么？</div></div><div class="item"><span class="role a">教练</span><span class="tid">A1 需求拆解与对齐</span><div class="txt">普通 AI 工程师关注模型/算法本身；FDE 关注&quot;落地交付 + 业务价值 + 可运维&quot;，更偏产品化与责任闭环。</div></div>
+          <h3>🤖 在线教练 <small>2</small></h3><div class="item"><span class="role u">我</span><div class="txt">我卡在&quot;要不要先做内容线还是工具线&quot;。</div></div><div class="item"><span class="role a">教练</span><div class="txt">用约束筛：90 天见钱 + 中小企业主 + 做工具的人 → 主线应是把交付物卖给 B 端，内容只做获客。</div></div>
+        </div>
+      </details>
+      <details class="day">
+        <summary><span class="d-title">2026-09-12 周六</span><span class="d-count">5 条</span></summary>
+        <div class="day-body">
+          <h3>📝 笔记 <small>1</small></h3><div class="item"><span class="tid">B2 方案评审与权衡</span><div class="txt">方案评审记住一招：先判可逆性——绝大多数纠结的事都是可逆的，做错了改就行，不配消耗决策成本。</div></div>
+          <h3>💬 苏格拉底对话 <small>2</small></h3><div class="item"><span class="role u">我</span><span class="tid">B2 方案评审与权衡</span><div class="txt">客户在&quot;自建 vs 采购&quot;之间反复横跳，怎么推一把？</div></div><div class="item"><span class="role a">教练</span><span class="tid">B2 方案评审与权衡</span><div class="txt">把两个选项按&quot;成本/周期/可控性/可逆性&quot;列成一张表，让客户自己看到差异，比劝更有用。</div></div>
+          <h3>🤖 在线教练 <small>2</small></h3><div class="item"><span class="role u">我</span><div class="txt">怎么判断一个 AI 需求值不值得接？</div></div><div class="item"><span class="role a">教练</span><div class="txt">三问：谁掏钱、掏多少、交付后能否复卖。答不上来就先放 backlog。</div></div>
+        </div>
+      </details>
+  <footer>由 FDE-Study 生成 · 单文件离线打开，无需联网</footer>
+</div>
+</body>
+</html>

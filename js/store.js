@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091324';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091324';
-import * as PB from './persist-backend.js?v=2026091324';
-import * as CFG from './config.js?v=2026091324';
-import { toast } from './ui.js?v=2026091324';
+import { $ } from './dom.js?v=2026091325';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091325';
+import * as PB from './persist-backend.js?v=2026091325';
+import * as CFG from './config.js?v=2026091325';
+import { toast } from './ui.js?v=2026091325';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091324';
+export const APP_VERSION = '2026091325';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -830,19 +830,60 @@ function _tsOf(rec) {
   const ms = Date.parse(t);
   return isNaN(ms) ? 0 : ms;
 }
-function _mergeRecords(local, server) {
+// 进度合并：掌握状态不可逆回退。进度记录是无时间戳的标量字符串（"ok"/"mid"/"new"），
+// 无法判断「谁更新」，故采用「取更靠后的掌握状态」（ok > mid > new/todo），
+// 保证已达成进度永不因同步被旧值覆盖或回退——这正是「一键全量同步丢数据」的根因。
+function _rankStatus(s) { return s === 'ok' ? 2 : (s === 'mid' ? 1 : 0); }
+function _mergeProgress(local, server) {
+  const out = {};
+  const ids = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
+  for (const id of ids) {
+    const l = (local || {})[id], s = (server || {})[id];
+    if (l == null) { out[id] = s; continue; }
+    if (s == null) { out[id] = l; continue; }
+    out[id] = _rankStatus(l) >= _rankStatus(s) ? l : s;   // 取更靠后的状态，绝不回退/丢失
+  }
+  return out;
+}
+
+// 日志去重并集（角色+内容+时间 同一条只留一份），本地在前、服务器独有追加在后
+function _unionLogs(a, b) {
+  const seen = new Set(), out = [];
+  const push = arr => { for (const m of (arr || [])) { const k = (m.role || '') + '|' + (m.x || '') + '|' + (m.t || ''); if (!seen.has(k)) { seen.add(k); out.push(m); } } };
+  push(a); push(b);
+  return out;
+}
+
+// 笔记本合并（字段级，避免整条覆盖丢数据）：
+//  - note：取非空；都非空取 updated 较新者，时间相同取较长（内容更多=保留更多信息）
+//  - logs：按 (角色+内容+时间) 去重并集，两端日志都不丢
+//  - updated：取较新一方；未知扩展字段原样合并（防止未来新增字段丢失）
+function _mergeLearnings(local, server) {
   const out = {};
   const ids = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
   for (const id of ids) {
     const l = (local || {})[id], s = (server || {})[id];
     if (s == null) { out[id] = l; continue; }
     if (l == null) { out[id] = s; continue; }
-    const lt = _tsOf(l), st = _tsOf(s);
-    if (lt > st) out[id] = l;
-    else if (st > lt) out[id] = s;
-    else if (l.status === 'ok' && s.status !== 'ok') out[id] = l;
-    else if (s.status === 'ok' && l.status !== 'ok') out[id] = s;
-    else out[id] = l;
+    const lu = l.updated ? Date.parse(l.updated) : 0;
+    const su = s.updated ? Date.parse(s.updated) : 0;
+    const ln = (l.note || '').trim(), sn = (s.note || '').trim();
+    let note = '';
+    if (ln && !sn) note = l.note;
+    else if (sn && !ln) note = s.note;
+    else if (ln && sn) {
+      if (su > lu) note = s.note;
+      else if (lu > su) note = l.note;
+      else note = (l.note.length >= s.note.length) ? l.note : s.note;
+    }
+    const logs = _unionLogs(l.logs, s.logs);
+    const updated = su > lu ? (s.updated || null) : (lu > su ? (l.updated || null) : (l.updated || s.updated || null));
+    const merged = { note, logs, updated };
+    // 兜底：笔记本里若未来新增其它字段，原样并入，避免未知字段丢失
+    for (const k of new Set([...Object.keys(l), ...Object.keys(s)])) {
+      if (!(k in merged)) merged[k] = (l[k] !== undefined ? l[k] : s[k]);
+    }
+    out[id] = merged;
   }
   return out;
 }
@@ -896,8 +937,8 @@ export async function syncNow() {
   };
 
   const merged = {
-    progress: _mergeRecords(local.progress, server.progress),
-    learnings: _mergeRecords(local.learnings, server.learnings),
+    progress: _mergeProgress(local.progress, server.progress),
+    learnings: _mergeLearnings(local.learnings, server.learnings),
     ui: _mergeUi(local.ui, server.ui),
     coach: _mergeCoach(local.coach, server.coach),
     cfg: _mergeCfg(local.cfg, server.cfg),
@@ -949,8 +990,8 @@ export async function cloudSyncNow(baseUrl, room) {
 
   const local = fullSnapshot();
   const merged = {
-    progress: _mergeRecords(local.progress, cloud.progress || {}),
-    learnings: _mergeRecords(local.learnings, cloud.learnings || {}),
+    progress: _mergeProgress(local.progress, cloud.progress || {}),
+    learnings: _mergeLearnings(local.learnings, cloud.learnings || {}),
     ui: _mergeUi(local.ui, cloud.ui || {}),
     coach: _mergeCoach(local.coach, cloud.coach || []),
     cfg: _mergeCfg(local.cfg, cloud.cfg || {}),
