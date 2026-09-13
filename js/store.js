@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091224';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091224';
-import * as PB from './persist-backend.js?v=2026091224';
-import * as CFG from './config.js?v=2026091224';
-import { toast } from './ui.js?v=2026091224';
+import { $ } from './dom.js?v=2026091310';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091310';
+import * as PB from './persist-backend.js?v=2026091310';
+import * as CFG from './config.js?v=2026091310';
+import { toast } from './ui.js?v=2026091310';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091224';
+export const APP_VERSION = '2026091310';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';

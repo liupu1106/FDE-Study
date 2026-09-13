@@ -1,6 +1,6 @@
 # FDE-Study 项目交接文档（Handover）
 
-> 最后更新：2026-09-12 · 版本 `?v=2026091224` · 最新 commit `106643f`
+> 最后更新：2026-09-12 · 版本 `?v=2026091310` · 最新 commit `106643f`
 > 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
 
 ---
@@ -21,7 +21,7 @@
 
 | 环境 | 地址 | 状态 |
 |---|---|---|
-| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091224` |
+| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091310` |
 | 旧版 v1–v5 | fde-study-v{1..5}.app.workbuddy.host | ❌ 已全线下线（404） |
 
 > ⚠️ **只保留 v6**。部署必须用「原地更新」保持该链接不变——用户进度存在该 origin 的 `localStorage`，链接一变进度就丢。
@@ -105,7 +105,7 @@ FDE-Study/
 
 ## 6. 缓存与部署铁律
 
-- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091224`）。
+- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091310`）。
   - 位置：所有 `<script src>`、`<link>`、以及模块间 `import ... ?v=` 全部要带。
   - 机械替换：用 Node 脚本批量 `split(old).join(new)`，别手改（易漏）。
 - **WorkBuddy 部署**必须用 `updateExistingApp`（原地更新 v6），不能用 `createNewApp`（会换链接→丢进度）。
@@ -138,7 +138,7 @@ FDE-Study/
 
 ```bash
 # 版本号是否一致
-grep -o "2026091224" index.html js/app.js | wc -l
+grep -o "2026091310" index.html js/app.js | wc -l
 # 线上是否最新
 curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
 # 旧版是否全下线（应全 404）
