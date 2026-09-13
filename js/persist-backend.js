@@ -13,6 +13,7 @@ let ready = false;
 let backendState = null;
 const providers = [];   // 各模块注册：() => 部分状态对象
 let timer = null;
+let pendingAfterReady = false;   // 后端未 ready 时若有强制推送请求，待 ready 后自动补推（防导入/批量写入冷启动丢数据）
 
 export function registerProvider(fn) { if (typeof fn === 'function') providers.push(fn); }
 
@@ -35,6 +36,7 @@ async function _tryFetchBackend(timeoutMs) {
       const data = await r.json().catch(() => ({}));
       backendState = (data && typeof data === 'object') ? data : {};
       ready = true;
+      _maybeFlushPending();
       return backendState;
     }
   } catch (e) { /* 没有本地服务器 / 跨域失败 / 超时：静默 */ }
@@ -69,6 +71,7 @@ export async function refreshBackendState(timeoutMs = 1500) {
       const data = await r.json().catch(() => ({}));
       backendState = (data && typeof data === 'object') ? data : {};
       ready = true;
+      _maybeFlushPending();
       return backendState;
     }
   } catch (e) { /* 没有本地服务器 / 跨域失败：保留原状 */ }
@@ -111,6 +114,29 @@ export function pushState() {
       });
     } catch (e) { /* 落盘失败不影响前端使用，下次变更会重试 */ }
   }, 250);
+}
+
+// 立即把当前全量快照 POST 回服务器（不走防抖）。用于「导入同步文件 / 恢复备份 / 批量写入」等需要强一致落盘的场景。
+// 后端已 ready：立即发送；未 ready（冷启动/刚打开后端探测未完成）：标记 pending，待 detectBackend/refreshBackendState 成功时自动补推，绝不静默丢数据。
+function _flush() {
+  const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
+  for (const p of providers) {
+    try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
+  }
+  fetch('/api/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(merged)
+  }).catch(() => {});   // 落盘失败不阻塞前端，下次变更/补推会重试
+}
+export function pushStateNow() {
+  if (timer) { clearTimeout(timer); timer = null; }   // 取消防抖定时器，立即发最终态
+  if (!ready) { pendingAfterReady = true; return; }   // 未 ready：待后端就绪补推（不丢）
+  _flush();
+}
+function _maybeFlushPending() {
+  if (pendingAfterReady && ready) { pendingAfterReady = false; _flush(); }
 }
 
 // 清空后端状态（重置用）：直接推一个最小骨架
