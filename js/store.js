@@ -1,14 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091222';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091222';
-import * as PB from './persist-backend.js?v=2026091222';
-import * as CFG from './config.js?v=2026091222';
+import { $ } from './dom.js?v=2026091223';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091223';
+import * as PB from './persist-backend.js?v=2026091223';
+import * as CFG from './config.js?v=2026091223';
+import { toast } from './ui.js?v=2026091223';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091222';
+export const APP_VERSION = '2026091223';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -56,6 +57,21 @@ export function notifyData() { if (_onData) { try { _onData(); } catch (e) {} } 
 // 整体替换（导入用）：进度 + 笔记
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
 export function resetProgress() { progress = {}; save(); }
+
+/* ---------- 待巩固队列（自测「完全不会」自动进，优先回放；跨域持久化在 uiState） ---------- */
+export function getConsolidate() { return Array.isArray(uiState.consolidate) ? uiState.consolidate : []; }
+export function addConsolidate(tid) {
+  const list = getConsolidate().slice();
+  if (!list.includes(tid)) list.push(tid);
+  setUIState({ consolidate: list });
+  return list;
+}
+export function removeConsolidate(tid) {
+  const list = getConsolidate().filter(x => x !== tid);
+  setUIState({ consolidate: list });
+  return list;
+}
+export function clearConsolidate() { setUIState({ consolidate: [] }); }
 
 /* ---------- 学习笔记 / 苏格拉底对话记录 ---------- */
 // learnings[tid] = { note: string, updated: ISO|null, logs: [{t:ISO, role:'u'|'a', x:text}] }
@@ -239,6 +255,102 @@ export function exportSummary() {
   const name = summaryFilename();
   triggerDownload(name, md, 'text/markdown');
   return { name, text: md };
+}
+
+/* ---------- 学习总结 PDF（打印稿，零依赖：在打印对话框选「另存为 PDF」即可） ---------- */
+// 与 buildSummary() 同源数据，但渲染为自包含带打印样式的 HTML；右上角悬浮「打印」按钮（打印时隐藏）。
+function buildSummaryHTML() {
+  const all = DOMAINS.flatMap(d => d.topics);
+  const ok = all.filter(t => progress[t.id] === 'ok').length;
+  const mid = all.filter(t => progress[t.id] === 'mid').length;
+  const todo = all.length - ok - mid;
+  const pct = Math.round(ok / all.length * 100);
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const E = s => esc(s);
+
+  let h = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1"><title>FDE 学习总结 · ' + dateStr + '</title><style>'
+    + '*{box-sizing:border-box}body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f7fb;color:#1f2733;max-width:860px;margin:0 auto;padding:24px 18px 60px;line-height:1.75}'
+    + 'h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:26px 0 10px;padding-bottom:6px;border-bottom:2px solid #e6eaf0;color:#1d4ed8}h3{font-size:15.5px;margin:18px 0 8px;color:#222}'
+    + 'p{margin:8px 0}.meta{color:#6b7686;font-size:13px;margin:0 0 20px}blockquote{background:#eef3ff;border-left:4px solid #2f6df6;margin:10px 0;padding:10px 14px;border-radius:8px;color:#33415a;font-size:13.5px}'
+    + 'table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}th,td{border:1px solid #e1e6ee;padding:7px 9px;text-align:left}th{background:#f0f4fb;font-weight:700}'
+    + 'ul,ol{margin:8px 0;padding-left:22px}li{margin:4px 0}'
+    + '.pct{display:inline-block;background:#eaf1ff;color:#1d4ed8;font-weight:800;border-radius:10px;padding:4px 12px;font-size:14px;margin-bottom:6px}'
+    + '.ptoolbar{position:fixed;top:14px;right:14px;z-index:9;background:#1d4ed8;color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;cursor:pointer;box-shadow:0 6px 18px rgba(29,78,216,.35)}'
+    + '@media print{body{background:#fff;max-width:none;padding:0}.ptoolbar{display:none}@page{margin:15mm}h2{border-color:#999}}'
+    + '</style></head><body>';
+  h += '<button class="ptoolbar" onclick="window.print()">🖨️ 打印 / 另存为 PDF</button>';
+  h += '<h1>FDE 学习总结 · ' + dateStr + '</h1>';
+  h += '<p class="meta">由 FDE-Study 平台「导出 PDF」生成（' + dateStr + '）。苏格拉底式学习：重在自己讲出来、被追问逼出盲区。</p>';
+  h += '<p><span class="pct">总体掌握度 ' + pct + '%</span> · 已掌握 ' + ok + '/' + all.length + ' · 在学 ' + mid + ' · 未开始 ' + todo + '</p>';
+
+  // 一、今日收获
+  h += '<h2>一、今日收获</h2>';
+  const todayItems = [];
+  all.forEach(t => { const L = learnings[t.id]; if (!L) return; const noteToday = L.note && isToday(L.updated); const logsToday = (L.logs || []).filter(l => isToday(l.t)); if (noteToday || logsToday.length) todayItems.push({ t, note: noteToday ? L.note : '', logs: logsToday, st: progress[t.id] || 'todo' }); });
+  if (!todayItems.length) h += '<p>今日暂无苏格拉底对话或笔记记录。</p>';
+  else todayItems.forEach(it => {
+    h += '<h3>' + E(it.t.id) + ' ' + E(it.t.name) + ' · 状态：' + (STATUS[it.st] || '未开始') + '</h3>';
+    if (it.note) h += '<p><b>我的总结：</b>' + E(it.note) + '</p>';
+    if (it.logs.length) { h += '<p><b>苏格拉底对话节选：</b></p><ul>'; it.logs.forEach(l => h += '<li><b>' + (l.role === 'u' ? '我' : '教练') + '：</b>' + E(l.x) + '</li>'); h += '</ul>'; }
+  });
+
+  // 二、当前进度
+  h += '<h2>二、当前进度（总体 ' + pct + '%）</h2>';
+  h += '<table><thead><tr><th>域</th><th>权重</th><th>已掌握</th><th>在学</th><th>未开始</th><th>进度</th></tr></thead><tbody>';
+  DOMAINS.forEach(d => {
+    const tot = d.topics.length, o = d.topics.filter(t => progress[t.id] === 'ok').length, m = d.topics.filter(t => progress[t.id] === 'mid').length, td = tot - o - m, p = Math.round(o / tot * 100);
+    h += '<tr><td>' + E(d.id + ' ' + d.name) + (d.core ? ' · ⭐核心' : '') + (d.must ? ' · 🔒必考' : '') + '</td><td>' + d.weight + '%</td><td>' + o + '</td><td>' + m + '</td><td>' + td + '</td><td>' + p + '%</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<h3>各域明细</h3><ul>';
+  DOMAINS.forEach(d => d.topics.forEach(t => {
+    const st = progress[t.id] || 'todo'; const mark = st === 'ok' ? '✅' : st === 'mid' ? '🔶' : '⬜';
+    let line = '<li>' + mark + ' <b>' + E(t.id + ' ' + t.name) + '</b>'; const Ln = learnings[t.id]; if (Ln && Ln.note) line += ' — ' + E(Ln.note); h += line + '</li>';
+  }));
+  h += '</ul>';
+
+  // 三、下次从哪开始
+  h += '<h2>三、下次从哪开始（建议）</h2><ul>';
+  nextSteps().forEach(s => h += '<li>' + E(s) + '</li>');
+  h += '</ul>';
+
+  // 四、历史笔记
+  h += '<h2>四、附：历史学习笔记与对话节选</h2>';
+  const histItems = all.filter(t => learnings[t.id] && (learnings[t.id].note || (learnings[t.id].logs || []).length));
+  if (!histItems.length) h += '<p>（暂无历史笔记/对话记录）</p>';
+  else histItems.forEach(t => { const Ln = learnings[t.id]; h += '<h3>' + E(t.id + ' ' + t.name) + '</h3>'; if (Ln.note) h += '<p><b>笔记：</b>' + E(Ln.note) + '</p>'; if (Ln.logs && Ln.logs.length) { Ln.logs.forEach(l => h += '<p>' + (l.role === 'u' ? '我' : '教练') + '：' + E(l.x) + '</p>'); } });
+
+  // 五、教练对话梳理
+  h += '<h2>五、在线教练对话梳理</h2>';
+  const dig = coachConversationDigest();
+  if (!dig) h += '<p>（暂无在线教练对话记录）</p>';
+  else {
+    h += '<p>共 ' + dig.userTurns + ' 轮你的提问、' + dig.coachTurns + ' 轮教练回复。覆盖 ' + dig.covered.length + ' 个主题：' + (dig.covered.map(t => E(t.id + ' ' + t.name)).join('、') || '（未识别到具体主题）') + '。</p>';
+    const cs = getCoachSummary();
+    if (cs) { h += '<h3>教练对话 AI 总结</h3><p>' + E(cs.trim()) + '</p>'; }
+    if (dig.exchanges.length) { h += '<h3>关键问答节选（最近 ' + Math.min(dig.exchanges.length, 10) + ' 组）</h3><ul>'; dig.exchanges.slice(-10).forEach(ex => h += '<li><b>我：</b>' + E(ex.q) + '<br><b>教练：</b>' + E(ex.a) + '</li>'); h += '</ul>'; }
+  }
+
+  h += '</body></html>';
+  return h;
+}
+
+// 导出 PDF：打开打印稿（浏览器打印对话框可「另存为 PDF」）；弹窗被拦截则降级下载可打印 HTML
+export function exportSummaryPDF() {
+  const html = buildSummaryHTML();
+  let w = null;
+  try { w = window.open('', '_blank'); } catch (e) { w = null; }
+  if (!w) {
+    triggerDownload('fde-study-summary.html', html, 'text/html');
+    toast('已下载可打印的 HTML（弹窗被拦截）；打开后 Ctrl/Cmd+P 选「另存为 PDF」');
+    return { name: 'fde-study-summary.html', text: html };
+  }
+  w.document.open(); w.document.write(html); w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
+  toast('已打开打印稿，在打印对话框选「另存为 PDF」即可');
+  return { name: 'fde-study-summary.html', text: html };
 }
 
 /* ---------- 在线教练对话转录（独立存储，便于「导出对话」） ---------- */

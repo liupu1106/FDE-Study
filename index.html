@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091222">
+<link rel="stylesheet" href="css/styles.css?v=2026091223">
 </head>
 <body>
 <header class="top">
@@ -13,6 +13,7 @@
     <div class="spacer"></div>
     <button class="btn" id="settingsBtn" title="全局模型配置（自学 / 自测 / 在线教练 共用）">⚙️ 模型设置</button>
     <button class="btn primary" id="exportSummaryBtn">导出学习总结</button>
+    <button class="btn" id="exportPdfBtn">📄 导出 PDF</button>
     <button class="btn" id="exportChatHtmlBtn">对话·样式HTML</button>
     <button class="btn" id="exportChatMdBtn">对话·纯文本</button>
     <button class="btn" id="syncBtn">🔄 同步进度</button>
@@ -120,6 +121,12 @@
     <section class="block">
       <h2>🧠 苏格拉底式自测</h2>
       <p class="desc">选一个域，平台逐条抛出引导问题（不直接给答案，逼你自己讲一遍）。答完自评"我会了 / 还不太会 / 完全不会"——自评会同步写进该主题进度。可用🔊读题、🎤语音作答。</p>
+      <div class="card consol" id="consolCard">
+        <h3>🩹 待巩固（<span id="consolCount">0</span>）</h3>
+        <p class="desc">自测「❌ 完全不会」的题会自动进这里，下次自测优先回放；点「开始巩固」只刷这些薄弱点。每条可点「✓ 已会」移出。</p>
+        <div id="consolList"></div>
+        <button class="btn" id="consolStart" style="display:none">🩹 开始巩固复习 →</button>
+      </div>
       <div class="card testbox">
         <div class="test-domain" id="testDomains"></div>
         <div class="test-prog" id="testProg"></div>
@@ -370,6 +377,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-<script type="module" src="js/app.js?v=2026091222"></script>
+<script type="module" src="js/app.js?v=2026091223"></script>
 </body>
 </html>

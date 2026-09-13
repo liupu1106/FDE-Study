@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091222';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091222';
-import { renderTestDomains, initSelfTest, restoreSelfTest } from './selftest.js?v=2026091222';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091222';
-import { initSettings, refreshSettings } from './settings.js?v=2026091222';
-import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091222';
-import { renderImpactRing } from './diagrams.js?v=2026091222';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091222';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091222';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091222';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091222';
-import { $, $$ } from './dom.js?v=2026091222';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener } from './store.js?v=2026091223';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091223';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091223';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091223';
+import { initSettings, refreshSettings } from './settings.js?v=2026091223';
+import { initBackendHydrate as hydrateConfig, callParams, isReady } from './config.js?v=2026091223';
+import { renderImpactRing } from './diagrams.js?v=2026091223';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091223';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091223';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091223';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091223';
+import { $, $$ } from './dom.js?v=2026091223';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -35,6 +35,9 @@ $('#exportChatMdBtn').addEventListener('click', () => {
   toast('已生成纯文本对话 ' + name);
   showExportModal(name, text, 'text/markdown');
 });
+
+// 学习总结 PDF（打印稿：在打印对话框选「另存为 PDF」即可，零依赖、离线可用）
+$('#exportPdfBtn').addEventListener('click', () => { exportSummaryPDF(); });
 
 
 /* ---------- 同步进度：本地 ⇄ 线上（完整快照导出/导入，靠文件在两端间搬运） ---------- */
@@ -99,6 +102,9 @@ $('#resetUndo').addEventListener('click', () => {
     toast('已撤销重置，恢复重置前状态');
   } else toast('没有可恢复的备份');
 });
+
+// 待巩固：一键开始跨域巩固复习
+$('#consolStart').addEventListener('click', () => startConsolidateReview());
 
 $('#themeBtn').addEventListener('click', () => {
   applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
@@ -222,6 +228,7 @@ async function boot() {
   renderTestDomains();             // 自测域按钮
   initSelfTest();                  // 自测区交互
   restoreSession();                // 接上上次进度（自动续学）
+  renderConsolidate();             // 待巩固队列（自测「完全不会」自动收集，优先回放）
   mountInsight();                  // 实时学习反馈面板（挂载 + 接数据变更通知）
   runSynthesisNow();               // 首屏生成教练点评（未配模型则给提示，不报错）
 }
