@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091384">
+<link rel="stylesheet" href="css/styles.css?v=2026091385">
 </head>
 <body>
 <header class="top">
@@ -236,11 +236,16 @@
   <!-- COACH PANE -->
   <div id="coachPane" style="display:none">
     <div class="card coach">
-      <div class="coach-progress auto">
-        <h4>🤖 自动学习进度</h4>
-        <div class="cpp-hint">教练会<b>边聊边自动评估</b>你对各主题的掌握度，上方「八域能力雷达」实时更新——你<b>不必手动记录</b>。想手动微调，可在任意主题详情点「手动确认」。</div>
-      </div>
-      <div class="warnbar">⚠️ 在线教练需要你<b>自备大模型 API Key</b>，仅存于本机浏览器（localStorage），由你的浏览器直接发往对应厂商，不经过任何第三方。部分厂商 API 不允许浏览器跨域，遇 CORS 请用下方「本地代理」把 Base URL 改为 <code>http://localhost:8787</code>。Key 与调用产生费用/风险由你自担。</div>
+      <details class="coach-collapsible" open>
+        <summary>🤖 自动学习进度</summary>
+        <div class="coach-progress auto">
+          <div class="cpp-hint">教练会<b>边聊边自动评估</b>你对各主题的掌握度，上方「八域能力雷达」实时更新——你<b>不必手动记录</b>。想手动微调，可在任意主题详情点「手动确认」。</div>
+        </div>
+      </details>
+      <details class="coach-collapsible" open>
+        <summary>⚠️ 关于 Key 与跨域</summary>
+        <div class="warnbar">⚠️ 在线教练需要你<b>自备大模型 API Key</b>，仅存于本机浏览器（localStorage），由你的浏览器直接发往对应厂商，不经过任何第三方。部分厂商 API 不允许浏览器跨域，遇 CORS 请用下方「本地代理」把 Base URL 改为 <code>http://localhost:8787</code>。Key 与调用产生费用/风险由你自担。</div>
+      </details>
       <!-- 配置已提取为全局：这里只显示摘要与入口，表单在「⚙️ 模型设置」弹窗里 -->
       <div class="coach-cfg-summary">
         <div class="cfg-summary" id="cfgSummary"></div>
@@ -440,6 +445,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091384"></script>
+  <script type="module" src="js/app.js?v=2026091385"></script>
 </body>
 </html>

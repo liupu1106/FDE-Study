@@ -1,16 +1,18 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091384';
-import { startSTT } from './voice.js?v=2026091384';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091384';
-import { callParams, isReady } from './config.js?v=2026091384';
-import { COACH_SYS } from './data.js?v=2026091384';
-import { scheduleSynthesis } from './assess.js?v=2026091384';
-import { analyze, learnerContext } from './insight.js?v=2026091384';
-import { $, $$ } from './dom.js?v=2026091384';
+import { toast, showExportModal } from './ui.js?v=2026091385';
+import { startSTT } from './voice.js?v=2026091385';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091385';
+import { callParams, isReady } from './config.js?v=2026091385';
+import { COACH_SYS } from './data.js?v=2026091385';
+import { scheduleSynthesis } from './assess.js?v=2026091385';
+import { analyze, learnerContext } from './insight.js?v=2026091385';
+import { $, $$ } from './dom.js?v=2026091385';
 
 let chatHistory = [];
 let coachCtrl = null;
+let coachShown = 0;                       // 已渲染的教练消息条数（分页懒加载：从末尾算）
+const COACH_PAGE = 30;                    // 每次渲染/翻页的条数
 
 /* ---------- 可复用：流式调用任意兼容端点（OpenAI / Anthropic） ---------- */
 // 调用方负责传入配置与消息；onDelta(累计文本) 实时回调；出错抛异常。
@@ -68,16 +70,20 @@ export function errMsg(e) {
   return m;
 }
 
-function pushMsg(role, text) {
+function buildMsgEl(role, text) {
   const el = document.createElement('div');
   el.className = 'msg ' + (role === 'u' ? 'u' : 'a');
   el.innerHTML = `<span class="av">${role === 'u' ? '🧑' : '🤖'}</span>`
     + `<div class="bubble"><div class="who">${role === 'u' ? '我' : 'FDE 教练'}</div><div class="body"></div></div>`;
-  const body = el.querySelector('.body');
-  body.textContent = text;
-  $('#chat').appendChild(el);
-  $('#chat').scrollTop = $('#chat').scrollHeight;
-  return body;
+  el.querySelector('.body').textContent = text;
+  return el;
+}
+function pushMsg(role, text) {
+  const box = $('#chat');
+  const el = buildMsgEl(role, text);
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+  return el.querySelector('.body');
 }
 
 async function coachSend() {
@@ -189,15 +195,48 @@ export function initCoach() {
     );
   });
   // 注意：教练进度不再用手动表单填写——每轮对话后由 scheduleSynthesis 自动评估并实时更新八域雷达。
+  // 移动端：把顶部「自动进度 / Key 警告」两块默认折叠，对话区直接顶到最上，省得滚
+  if (window.matchMedia('(max-width: 820px)').matches) {
+    $$('.coach-collapsible').forEach(d => { d.open = false; });
+  }
 }
 
-// 恢复上次在线教练的可见对话（从 coachLog 重绘，并还原上下文用于续聊）
-export function restoreCoachView() {
+// 加载更早的消息（分页懒加载：在顶部「加载更早」按钮之后插入较早的一批，保持滚动位置）
+function loadEarlierCoach() {
+  const box = $('#chat');
   const log = getCoachLog();
-  if (!log.length) return;
-  chatHistory = log.map(e => ({ role: e.role === 'u' ? 'user' : 'assistant', content: e.x }));
+  const prev = coachShown;
+  coachShown = Math.min(coachShown + COACH_PAGE, log.length);
+  const slice = log.slice(-coachShown).slice(0, coachShown - prev);
+  const btn = box.querySelector('.coach-load-earlier');
+  const oldH = box.scrollHeight;
+  slice.forEach(m => {
+    const el = buildMsgEl(m.role, m.x);
+    if (btn) box.insertBefore(el, btn.nextSibling);
+    else box.insertBefore(el, box.firstChild);
+  });
+  if (coachShown >= log.length && btn) btn.remove();
+  else if (btn) btn.textContent = '↑ 加载更早的消息（还有 ' + (log.length - coachShown) + ' 条）';
+  box.scrollTop += (box.scrollHeight - oldH);   // 顶部插入后保持视口不跳
+}
+
+// 恢复上次在线教练的可见对话（分页：先只渲染最近 30 条，上下文 chatHistory 仍按全量重建用于续聊）
+export function restoreCoachView() {
   const box = $('#chat');
   if (!box) return;
   box.innerHTML = '';
-  log.forEach(m => pushMsg(m.role, m.x));
+  const log = getCoachLog();
+  if (!log.length) return;
+  chatHistory = log.map(e => ({ role: e.role === 'u' ? 'user' : 'assistant', content: e.x }));
+  coachShown = Math.min(COACH_PAGE, log.length);
+  log.slice(-coachShown).forEach(m => box.appendChild(buildMsgEl(m.role, m.x)));
+  box.scrollTop = box.scrollHeight;
+  if (log.length > coachShown) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'coach-load-earlier';
+    btn.textContent = '↑ 加载更早的消息（还有 ' + (log.length - coachShown) + ' 条）';
+    btn.addEventListener('click', loadEarlierCoach);
+    box.insertBefore(btn, box.firstChild);
+  }
 }
