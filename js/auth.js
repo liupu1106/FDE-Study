@@ -2,9 +2,12 @@
 // 所有请求带 credentials: 'same-origin'，浏览器自动附带会话 cookie；登出仅需清本地状态。
 const CRED = 'same-origin';
 
-export async function whoami() {
+export async function whoami(timeoutMs = 8000) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch('/api/auth/me', { method: 'GET', credentials: CRED, cache: 'no-store' });
+    const r = await fetch('/api/auth/me', { method: 'GET', credentials: CRED, cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(to);
     if (!r.ok) return null;
     const d = await r.json().catch(() => ({}));
     return d && d.ok ? { uid: d.uid, username: d.username } : null;

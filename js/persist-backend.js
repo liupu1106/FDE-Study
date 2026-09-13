@@ -41,7 +41,7 @@ async function _tryFetchBackend(timeoutMs) {
   clearTimeout(to);
   return null;
 }
-export async function detectBackend(timeoutMs = 700, retry = false) {
+export async function detectBackend(timeoutMs = 3000, retry = false) {
   if (ready && backendState) return backendState;   // 已被 boot 预热，直接复用，不重复网络
   let st = await _tryFetchBackend(timeoutMs);
   if (!st && retry && _hasSessionCookie()) st = await _tryFetchBackend(9000); // 已登录重试一次(长超时，扛冷启动)
