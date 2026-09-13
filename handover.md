@@ -1,6 +1,6 @@
 # FDE-Study 项目交接文档（Handover）
 
-> 最后更新：2026-09-12 · 版本 `?v=2026091216` · 最新 commit `42798c5`
+> 最后更新：2026-09-12 · 版本 `?v=2026091223` · 最新 commit `84b4d19`
 > 维护者：liupu（pu）· 平台：WorkBuddy 智能体协作产出
 
 ---
@@ -21,7 +21,7 @@
 
 | 环境 | 地址 | 状态 |
 |---|---|---|
-| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091216` |
+| 线上（WorkBuddy） | https://fde-study-v6.app.workbuddy.host/ | ✅ 在线，最新版 `?v=2026091223` |
 | 旧版 v1–v5 | fde-study-v{1..5}.app.workbuddy.host | ❌ 已全线下线（404） |
 
 > ⚠️ **只保留 v6**。部署必须用「原地更新」保持该链接不变——用户进度存在该 origin 的 `localStorage`，链接一变进度就丢。
@@ -52,7 +52,7 @@ FDE-Study/
 ├── index.html                 # 入口，所有 js 以 ?v= 带版本号引入
 ├── server.js                  # 零依赖本地服务器（CommonJS）
 ├── css/styles.css             # 全部样式（含护眼字体、整宽对话框气泡）
-├── js/                        # ES Modules（15 个）
+├── js/                        # ES Modules（17 个）
 │   ├── app.js                 # 入口装配：异步 boot() 先探测后端再渲染
 │   ├── config.js              # 全局大模型配置（自学/自测/教练三场景共用）
 │   ├── store.js               # 进度/笔记/主题/会话状态 持久化
@@ -94,6 +94,8 @@ FDE-Study/
 | 导出梳理 | 「导出学习总结」新增**五、在线教练对话梳理**专章：统计教练对话轮数、识别覆盖的 FDE 主题、列出关键问答节选，并嵌入「教练对话 AI 总结」（点教练面板「📝 生成对话总结」生成后持久化，自动带入此章） |
 | 教练总结+导出 | 在线教练面板新增工具条：**📝 生成对话总结**（基于完整教练对话 + 当前薄弱区，流式 AI 梳理：覆盖主题 / 学懂了 / 还模糊 / 下一步）、**⬇️ 导出(样式)** 与 **⬇️ 导出(文本)**（仅教练对话，自包含可打印 HTML 或纯文本 MD） |
 | 自适应提问 | 教练对话与主题苏格拉底对话的系统提示均注入 **learnerContext() 学习者画像**（基于实时进度 + 目标 + 薄弱区）：用户没指定主题时优先围绕薄弱主题追问、把"会了没沉淀"逼出总结，已扎实的不重复基础直接考盲区；说"讲一遍 XX"时先确认已知多少再在其基础上搭 |
+| 导出 PDF（#4） | 顶部「📄 导出 PDF」生成**自包含打印稿**（buildSummaryHTML：与 Markdown 总结同源数据，含五大章节 + 进度表 + 打印样式 + 右上角悬浮「打印」按钮）。点按钮经 `window.open` 打开打印对话框，选「另存为 PDF」即得；弹窗被拦截时降级下载可打印 HTML（Ctrl/Cmd+P 同样可存）。零依赖、离线可用，不引第三方 PDF 库 |
+| 错题巩固（#5） | 自测「❌ 完全不会」自动进**待巩固队列**（store 新增 getConsolidate/addConsolidate/removeConsolidate/clearConsolidate，持久化进 uiState，随同步文件迁移/恢复）；自测抽题时待巩固主题**优先排前回放**；「✅ 已掌握」自动移出队列；首页「🩹 待巩固」卡片显示数量、可逐条「✓ 已会」移除、可「开始巩固复习」一键跨域只刷薄弱点 |
 | 今日推荐 | 首页「📌 今日推荐」卡片复用 `store.nextSteps()`（必考 > 核心 > 其余按权重 > 延续在学），按目标+薄弱区排先学哪几个，随进度自动更新（#3 增强） |
 | 反馈→行动闭环 | 实时学习反馈的「薄弱区」每条带「💬 让教练带我补」按钮，点击切到在线教练并预填空缺主题的补强提问（#2 增强） |
 | 重置安全 | 重置进度前自动 `backupCurrent()` 并出现「↩️ 撤销重置」按钮，与「导入同步」的备份+撤销体验一致（#1 增强，原重置不可逆已修复） |
@@ -102,7 +104,7 @@ FDE-Study/
 
 ## 6. 缓存与部署铁律
 
-- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091216`）。
+- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091223`）。
   - 位置：所有 `<script src>`、`<link>`、以及模块间 `import ... ?v=` 全部要带。
   - 机械替换：用 Node 脚本批量 `split(old).join(new)`，别手改（易漏）。
 - **WorkBuddy 部署**必须用 `updateExistingApp`（原地更新 v6），不能用 `createNewApp`（会换链接→丢进度）。
@@ -135,7 +137,7 @@ FDE-Study/
 
 ```bash
 # 版本号是否一致
-grep -o "2026091216" index.html js/app.js | wc -l
+grep -o "2026091223" index.html js/app.js | wc -l
 # 线上是否最新
 curl -s https://fde-study-v6.app.workbuddy.host/ | grep -o "app.js?v=[0-9]*"
 # 旧版是否全下线（应全 404）
