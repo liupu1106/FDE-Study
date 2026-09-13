@@ -108,7 +108,7 @@ FDE-Study/
 
 ## 6. 缓存与部署铁律
 
-- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091315`）。
+- **每次改 js/css/html 必须 bump 版本号** `?v=YYYYMMDDHH`（当前 `2026091318`）。
   - 位置：所有 `<script src>`、`<link>`、以及模块间 `import ... ?v=` 全部要带。
   - 机械替换：用 Node 脚本批量 `split(old).join(new)`，别手改（易漏）。
 - **WorkBuddy 部署**必须用 `updateExistingApp`（原地更新 v6），不能用 `createNewApp`（会换链接→丢进度）。
@@ -121,9 +121,9 @@ FDE-Study/
 1. **GitHub 未推送**：本地领先 origin 多个 commit（含本次「同步进度」），用户计划自传 `liupu1106/FDE-Study`。AI 不持 PAT，等用户自己推或用 SSH deploy key。
 2. **CORS**：浏览器直连厂商 API（教练/Whisper）可能遇 CORS。页面底部可选「本地代理」把 Base 改 `http://localhost:8787`。
 3. **Whisper 需 API Key**：未配时自动退回浏览器 Web Speech（仅 Chrome/Edge，zh-CN 受限）。
-4. **跨设备同步：路线② 云端版当前环境不可用（降级到文件兜底）**：已接 **WorkBuddy Cloud Service 托管 Database**（appId `wbapp_lW1qu6uVvCMo4GP3KnYyIy`）+ `sync_room` 表（房间名即密钥，RLS 匿名可读写），代码（cloud.js/store.js）完整就绪。**但实测：当前 WorkBuddy 环境里 `activate` 流程无效（inspect 始终 `activated:false`）、客户端「数据管理」下无「云端后端」手动入口 → 云端后端无可用绑定通道，路线② 实际不可落地**（平台能力/环境限制，非代码问题）。→ 现用「导出/导入 JSON 文件」兜底做手机⇄电脑搬进度（零依赖、立即可用）；或回到自建 server.js（代码已写过，需部署公网实例）。等平台修好云端绑定层后，路线② 代码可直接复用，只差绑定。
+4. **跨设备同步：路线B 自建同步服务器（Railway）已落地**：前端「☁ 云端一键同步」填「云端地址（自建 server.js 公网 URL）+ 同步房间名」，与 `server.js` 的 `GET/POST /api/cloud?room=` 双向对账合并（复用 `_merge*`，按时间戳较新者胜，不丢数据）。已新增「自动实时同步」开关：开启后改动 1.5s 自动推、每 8s 自动拉（`store.js` 的 `startAutoCloud`/`stopAutoCloud`，`_applyingRemote` 防自循环）。**WorkBuddy Cloud Service 路线② 在本环境实测不可用**（`activate` 无效、UI 无「云端后端」入口），已彻底弃用并删除 `cloud.js`/`cloud-config.js`，改走本方案。部署：`server.js` 零依赖，`package.json`/`railway.json`/`README` 已就绪；Railway 挂 Volume 并设 `RAILWAY_VOLUME_MOUNT_PATH=/data` 可跨重启持久化。仍保留「导出/导入 JSON 文件」兜底。
 
-   ⚠️ 路线② 在当前 WorkBuddy 环境无可用云端绑定通道（`activate` 无效 + 平台 UI 无入口），已降级到文件兜底；平台修好绑定层后 cloud.js/store.js 可直接复用，只差绑定。
+   ⚠️ 路线②（WorkBuddy 托管 Database）在本环境无可用绑定通道，已弃用；当前跨设备同步走路线B（自建 server.js / Railway）。
 5. **`.ssh_deploy/`** 内含部署私钥，已 gitignore，切勿入库或泄露。
 
 ---
@@ -155,13 +155,13 @@ for n in 1 2 3 4 5; do curl -s -o /dev/null -w "v$n %{http_code}\n" https://fde-
 
 ---
 
-## 10. 跨设备同步（路线② 房间名式）实现位置
+## 10. 跨设备同步（路线B 自建同步服务器 / Railway）实现位置
 
-- **云端后端**：WorkBuddy Cloud Service（`workbuddy_cloud_service` 工具 activate，reuse appId `wbapp_lW1qu6uVvCMo4GP3KnYyIy`，仅 Database 模块）。`sync_room` 表与 RLS 用 Database management（`exec_sql`）建好。
-- **前端配置**：`js/cloud-config.js`（注入 `publicConfig`：`endpoint`+`publishableKey`，绝不硬编码 endpoint）+ `index.html` 头部 CDN `<script src="https://cdn.workbuddy.host/.../workbuddy-cloud-sdk.js">`。
-- **同步逻辑**：`js/cloud.js`（`WorkBuddyCloud.createWorkBuddyCloud` 初始化 → `readRoom/writeRoom` upsert 封装）。`js/store.js` 的 `cloudSyncNow(room)` 调它，复用 `_mergeRecords/_mergeUi/_mergeCoach/_mergeCfg` 与本地 `syncNow` 完全一致。
-- **弹窗接线**：`index.html` 同步弹窗「☁ 云端一键同步」仅留「同步房间名」输入；`js/app.js` 的 `doCloudSync()` 调 `cloudSyncNow(room)`（去掉原自建 server.js URL 逻辑）。
-- **升级路径**：将来若要产品化（真实账号隔离）→ 升路线①（加登录页 + Auth 激活），`_merge*` 三路线复用，无需重写。
+- **同步服务器**：`server.js`（零依赖 Node 标准库）自带 `GET/POST /api/cloud?room=` 共享槽（CORS 放开任意来源，房间名即密钥）；部署到 Railway 即成为手机⇄电脑共用「云端同步中心」。`package.json`/`railway.json`/`README` 已就绪；挂 Volume + `RAILWAY_VOLUME_MOUNT_PATH=/data` 跨重启持久化。
+- **前端同步逻辑**：`js/store.js` 的 `cloudSyncNow(baseUrl, room)` 直接 `fetch` 自建 server（去掉了原 WorkBuddy `cloud.js` 调用，该文件已删除）；复用 `_mergeRecords/_mergeUi/_mergeCoach/_mergeCfg`，与本地 `syncNow` 完全一致。
+- **实时自动同步**：`store.js` 的 `startAutoCloud(url,room)`/`stopAutoCloud()`；`notifyData()` 任一学习动作后防抖 1.5s 推一次，并每 8s 拉一次；`_applyingRemote` 防「拉取应用远端数据」触发自循环。
+- **弹窗接线**：`index.html` 同步弹窗「☁ 云端一键同步（自建同步服务器）」含「云端地址 + 同步房间」两输入 +「自动实时同步」开关；`js/app.js` 的 `doCloudSync()`/`onCloudAuto()` 调 `cloudSyncNow`/`startAutoCloud`。配置（地址/房间/开关）随 CFG 持久化并随同步文件带走。
+- **已弃用**：WorkBuddy Cloud Service 路线② 在本环境实测不可用（无绑定通道），`cloud.js`/`cloud-config.js` 已删除；如平台修复绑定层可再评估。
 
 ---
 
