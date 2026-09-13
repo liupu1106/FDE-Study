@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091319';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091319';
-import * as PB from './persist-backend.js?v=2026091319';
-import * as CFG from './config.js?v=2026091319';
-import { toast } from './ui.js?v=2026091319';
+import { $ } from './dom.js?v=2026091320';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091320';
+import * as PB from './persist-backend.js?v=2026091320';
+import * as CFG from './config.js?v=2026091320';
+import { toast } from './ui.js?v=2026091320';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091318';
+export const APP_VERSION = '2026091320';
 
 const KEY = 'fde-study-progress-v1';
 const LKEY = 'fde-study-learnings-v1';
@@ -537,6 +537,70 @@ export function exportCoachMD() {
   const name = chatFilename('md');
   triggerDownload(name, text, 'text/markdown');
   return { name, text };
+}
+
+/* ---------- 每日归档：按天聚合所有带时间戳的学习内容（笔记 / 苏格拉底对话 / 在线教练），批量导出 ----------
+   设计：不做「另存一份归档库」，而是从现有 learnings / coachLog 的时间戳【派生】按天分组——
+   零新存储 schema、和同步文件天然一致、跨设备不丢。每条内容都有 t/updated 时间戳，聚合成
+   { 'YYYY-MM-DD': { date, title, count, notes:[], socratic:[], coach:[] } }，倒序排列。 */
+function dayKeyOf(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function topicNameOf(tid) {
+  for (const d of DOMAINS) { const t = d.topics.find(x => x.id === tid); if (t) return t.name; }
+  return tid;
+}
+function _weekday(date) {
+  const w = ['日', '一', '二', '三', '四', '五', '六'][new Date(date + 'T00:00:00').getDay()];
+  return `周${w}`;
+}
+export function archiveByDay() {
+  const map = {};
+  const push = (date, slot, item) => {
+    if (!date) return;
+    if (!map[date]) map[date] = { date, title: '', count: 0, notes: [], socratic: [], coach: [] };
+    map[date][slot].push(item);
+  };
+  for (const tid of Object.keys(learnings)) {
+    const L = learnings[tid] || {};
+    if (L.note && L.note.trim()) push(dayKeyOf(L.updated), 'notes', { tid, name: topicNameOf(tid), text: L.note });
+    for (const lg of (L.logs || [])) push(dayKeyOf(lg.t), 'socratic', { tid, name: topicNameOf(tid), role: lg.role, x: lg.x, t: lg.t });
+  }
+  for (const m of (coachLog || [])) push(dayKeyOf(m.t), 'coach', { role: m.role, x: m.x, t: m.t });
+  const days = Object.values(map).sort((a, b) => b.date.localeCompare(a.date));
+  days.forEach(d => { d.title = `${d.date} ${_weekday(d.date)}`; d.count = d.notes.length + d.socratic.length + d.coach.length; });
+  return days;
+}
+export function exportArchiveMD(days) {
+  const all = (days && days.length) ? days : archiveByDay();
+  let md = '# FDE-Study 每日学习归档\n\n> 自动按天聚合（📝 笔记 · 💬 苏格拉底对话 · 🤖 在线教练），生成于 ' + new Date().toISOString().slice(0, 10) + '\n';
+  if (!all.length) md += '\n（暂无带时间戳的学习内容）\n';
+  for (const day of all) {
+    md += `\n## ${day.title}（${day.count} 条）\n`;
+    if (day.notes.length) {
+      md += '\n### 📝 笔记\n';
+      for (const n of day.notes) md += `- **[${n.tid} ${n.name}]** ${n.text.replace(/\n+/g, ' ')}\n`;
+    }
+    if (day.socratic.length) {
+      md += '\n### 💬 苏格拉底对话\n';
+      for (const s of day.socratic) md += `- (${s.role === 'u' ? '我' : '教练'}) [${s.tid} ${s.name}] ${s.x.replace(/\n+/g, ' ')}\n`;
+    }
+    if (day.coach.length) {
+      md += '\n### 🤖 在线教练\n';
+      for (const c of day.coach) md += `- (${c.role === 'u' ? '我' : '教练'}) ${c.x.replace(/\n+/g, ' ')}\n`;
+    }
+  }
+  const { y, M, D } = nowParts();
+  return { name: `fde-study-archive-${y}${M}${D}.md`, text: md };
+}
+export function exportArchiveJSON(days) {
+  const all = (days && days.length) ? days : archiveByDay();
+  const { y, M, D } = nowParts();
+  return { name: `fde-study-archive-${y}${M}${D}.json`, text: JSON.stringify(all, null, 2) };
 }
 
 /* ---------- 主题（明暗） ---------- */

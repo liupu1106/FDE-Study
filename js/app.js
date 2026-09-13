@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow } from './store.js?v=2026091319';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091319';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091319';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091319';
-import { initSettings, refreshSettings } from './settings.js?v=2026091319';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091319';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091319';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091319';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091319';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091319';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091319';
-import { $, $$ } from './dom.js?v=2026091319';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, cloudSyncNow, archiveByDay, exportArchiveMD, exportArchiveJSON } from './store.js?v=2026091320';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091320';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091320';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091320';
+import { initSettings, refreshSettings } from './settings.js?v=2026091320';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091320';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091320';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091320';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091320';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091320';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091320';
+import { $, $$ } from './dom.js?v=2026091320';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -239,7 +239,51 @@ $('#modeTabs').addEventListener('click', e => {
   const m = e.target.dataset.mode;
   $('#studyPane').style.display = m === 'study' ? '' : 'none';
   $('#coachPane').style.display = m === 'coach' ? '' : 'none';
+  const arch = $('#archivePane'); if (arch) arch.style.display = m === 'archive' ? '' : 'none';
+  if (m === 'archive') renderArchive();
   setUIState({ mode: m, coachOpen: m === 'coach' ? (getCoachLog().length > 0) : getUIState().coachOpen });
+});
+
+/* ---------- 每日归档：按天聚合 + 批量导出 ---------- */
+function renderArchive() {
+  const list = $('#archiveList'); if (!list) return;
+  const days = archiveByDay();
+  if (!days.length) {
+    list.innerHTML = '<div class="archive-empty">还没有带日期的学习内容。写笔记 / 和教练聊 / 苏格拉底对话后，这里会按天自动聚合。</div>';
+    const sc = $('#archiveSelCount'); if (sc) sc.textContent = '0';
+    return;
+  }
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  list.innerHTML = days.map(d => `
+    <div class="archive-day">
+      <label class="archive-day-head">
+        <input type="checkbox" class="archive-chk" value="${d.date}" />
+        <span class="archive-date">${d.title}</span>
+        <span class="archive-count">${d.count} 条</span>
+      </label>
+      <div class="archive-detail">
+        ${d.notes.length ? `<div class="ad-sub">📝 笔记 ${d.notes.length}</div>` + d.notes.map(n => `<div class="ad-item">• [${n.tid} ${esc(n.name)}] ${esc(n.text)}</div>`).join('') : ''}
+        ${d.socratic.length ? `<div class="ad-sub">💬 苏格拉底对话 ${d.socratic.length}</div>` + d.socratic.map(s => `<div class="ad-item">(${s.role === 'u' ? '我' : '教练'}) [${s.tid} ${esc(s.name)}] ${esc(s.x)}</div>`).join('') : ''}
+        ${d.coach.length ? `<div class="ad-sub">🤖 在线教练 ${d.coach.length}</div>` + d.coach.map(c => `<div class="ad-item">(${c.role === 'u' ? '我' : '教练'}) ${esc(c.x)}</div>`).join('') : ''}
+      </div>
+    </div>`).join('');
+  const sc = $('#archiveSelCount'); if (sc) sc.textContent = String(days.length);
+  const allChk = $('#archiveAll'); if (allChk) allChk.checked = false;
+}
+function selectedArchiveDays() {
+  const checked = $$('.archive-chk:checked');
+  if (!checked.length) return [];                 // 空选 = 导出全部
+  const dates = new Set(checked.map(c => c.value));
+  return archiveByDay().filter(d => dates.has(d.date));
+}
+$('#archiveAll')?.addEventListener('change', e => { $$('.archive-chk').forEach(c => c.checked = e.target.checked); });
+$('#archiveExportMd')?.addEventListener('click', () => {
+  const { name, text } = exportArchiveMD(selectedArchiveDays());
+  showExportModal(name, text, 'text/markdown');
+});
+$('#archiveExportJson')?.addEventListener('click', () => {
+  const { name, text } = exportArchiveJSON(selectedArchiveDays());
+  showExportModal(name, text, 'application/json');
 });
 
 /* ---------- 搜索 + 状态过滤 ---------- */

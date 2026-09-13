@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091319">
+<link rel="stylesheet" href="css/styles.css?v=2026091320">
 </head>
 <body>
 <header class="top">
@@ -75,6 +75,7 @@
   <div class="tabs" id="modeTabs">
     <button data-mode="study" class="on">📚 自学模式</button>
     <button data-mode="coach">🤖 在线教练</button>
+    <button data-mode="archive">📅 每日归档</button>
   </div>
 
   <!-- STUDY PANE -->
@@ -300,6 +301,21 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
       </details>
     </div>
   </div>
+
+  <!-- ARCHIVE PANE -->
+  <div id="archivePane" style="display:none">
+    <section class="block">
+      <h2>📅 每日学习归档</h2>
+      <p class="desc">所有带时间戳的学习内容（📝 笔记 · 💬 苏格拉底对话 · 🤖 在线教练）会<b>自动按天聚合</b>到这里，无需手动记录。勾选若干天即可<b>批量导出</b>为 Markdown 或 JSON（同步文件也包含这些，跨设备不丢）。</p>
+      <div class="archive-toolbar">
+        <label class="auto-toggle"><input type="checkbox" id="archiveAll" /> 全选</label>
+        <span class="archive-sel">已选 <b id="archiveSelCount">0</b> 天</span>
+        <button class="btn primary" id="archiveExportMd">⬇️ 批量导出 MD</button>
+        <button class="btn" id="archiveExportJson">⬇️ 批量导出 JSON</button>
+      </div>
+      <div id="archiveList" class="archive-list"></div>
+    </section>
+  </div>
 </div>
 
 <div class="overlay" id="overlay">
@@ -416,6 +432,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091319"></script>
+  <script type="module" src="js/app.js?v=2026091320"></script>
 </body>
 </html>
