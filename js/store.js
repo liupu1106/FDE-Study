@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091425';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091425';
-import * as PB from './persist-backend.js?v=2026091425';
-import * as CFG from './config.js?v=2026091425';
-import { toast } from './ui.js?v=2026091425';
+import { $ } from './dom.js?v=2026091426';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091426';
+import * as PB from './persist-backend.js?v=2026091426';
+import * as CFG from './config.js?v=2026091426';
+import { toast } from './ui.js?v=2026091426';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091425';
+export const APP_VERSION = '2026091426';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -57,14 +57,8 @@ export function saveLearnings() { PB.pushState(); notifyData(); }
 /* ---------- 数据变更通知：任一学习动作（标记掌握/写笔记/聊天/导入）后触发回调 ----------
    用于驱动「实时学习反馈」面板自动刷新，做到不手动点就实时更新。 */
 let _onData = null;
-let _applyingRemote = false;   // 远端同步合并期间为 true，notifyData 据此跳过 LLM 合成（只刷确定性面板，省 token）
+let _applyingRemote = false;   // 远端拉取(pullFromDisk)期间为 true，notifyData 据此跳过 LLM 合成（只刷确定性面板，省 token）
 export function setDataListener(fn) { _onData = (typeof fn === 'function') ? fn : null; }
-// 导入覆盖保护：导入完成（文件即「最新数据」）后一段时间内，禁止 syncNow 与「服务器旧数据」做并集合并。
-// 根因：后端 /api/state 曾限 8MB，20MB 导入的 forcePush 被拒(502)，数据从未落盘、服务器残留旧 20MB；
-// 下一个 auto-sync 把「内存导入数据 Y」∪「服务器旧数据 Z」= 40MB 写回内存，于是导出变 40MB。
-// 现已把后端上限放大到 128MB + 此处窗口无条件打开：导入后 auto-sync 只强推导入数据、不并集，导出即导入原文件大小。
-let _importGuardUntil = 0;
-const IMPORT_MERGE_GUARD_MS = 120000;
 export function notifyData() {
   if (_onData) { try { _onData(_applyingRemote); } catch (e) {} }
 }
@@ -733,7 +727,7 @@ export function fullSnapshot() {
     progress: progress || {},
     learnings: learnings || {},
     ui: getUIState() || {},
-    // 内存 (coachLog) 即唯一真相源且常驻干净（水合/导入时折叠一次 + appendCoach 防重复写入），
+    // 内存 coachLog 是磁盘的工作镜像（水合/导入时归一化一次 + appendCoach 防重复写入，常驻干净），
     // 故直接读取，不在每次导出/落盘时重复折叠（省算力）。
     coach: getCoachLog() || [],
     cfg: CFG.getCfg()
@@ -772,7 +766,7 @@ export function hasBackup() { try { return !!localStorage.getItem(BACKUP_KEY); }
 // 这是「去重后同步」的硬性保证：即便自动同步在某次 forcePush 落地前从旧脏磁盘并集回膨胀数据，
 // 经此规范化也会被压回正常，根除「同步后再次膨胀」的竞态。
 export function setCoachLog(arr) {
-  coachLog = _mergeCoach([], Array.isArray(arr) ? arr : []);
+  coachLog = _mergeCoach(Array.isArray(arr) ? arr : []);
   _bumpCoach();
   PB.pushState();   // 仅落后端
 }
@@ -823,10 +817,7 @@ export function importSync(file) {
           _persisted = await PB.forcePush();
         } catch (e) {}
         if (!_persisted) PB.pushStateNow();               // 兜底：仍未连通则标记 pending，待后端可达自动补推（pushStateNow 已会主动唤醒后端）
-        // 导入文件即「最新数据」：无论 forcePush 是否即时落盘，一律开启合并抑制窗口，
-        // 禁止随后 auto-sync 把「服务器上可能残留的旧数据」并回（否则 20MB 导入 + 旧 20MB = 导出 40MB）。
-        // 窗口内 syncNow 只把导入数据强推回服务器并保留、不做任何并集；窗口过后服务器已是导入数据，后续 Y∪Y=Y 不再翻倍。
-        _importGuardUntil = Date.now() + IMPORT_MERGE_GUARD_MS;
+        // 导入即「整份覆盖」并立即强推磁盘，已无「合并残留」可并回；随后的自动拉取只做单向覆盖，不会翻倍。
         resolve({
           progress: Object.keys(data).length,
           learnings: Object.keys(lrn).length,
@@ -856,227 +847,73 @@ export function restoreBackup() {
   } catch (e) { return false; }
 }
 
-/* ---------- 一键全量同步：内存（本机工作副本）⇄ 后端磁盘（双向对账，合并不丢数据） ----------
-   适用：当前实例能连到本地服务器（detectBackend 成功，即 /api/state 可用）。
-   合并策略（全量、绝不丢数据）：
-     - progress / learnings：按主题 id 并集；冲突取「时间戳较新」一方；时间相同则已掌握(ok)优先、再本地优先。
-     - ui：整体取较新；openDomains/openTopics/openTopicChats 等数组字段做并集去重（不丢展开位置）。
-     - coach：按 (role+内容) 去重并集，本地在前、服务器独有追加在后。
-    无本地服务器（纯线上 / 直接打开文件）时返回 { ok:false, reason:'no-backend' }，由 UI 引导用导出/导入文件。 */
-function _tsOf(rec) {
-  if (!rec || typeof rec !== 'object') return 0;
-  const t = rec.lastTs || rec.updatedAt || rec.ts || rec.t;
-  if (!t) return 0;
-  const ms = Date.parse(t);
-  return isNaN(ms) ? 0 : ms;
-}
-// 进度合并：掌握状态不可逆回退。进度记录是无时间戳的标量字符串（"ok"/"mid"/"new"），
-// 无法判断「谁更新」，故采用「取更靠后的掌握状态」（ok > mid > new/todo），
-// 保证已达成进度永不因同步被旧值覆盖或回退——这正是「一键全量同步丢数据」的根因。
-function _rankStatus(s) { return s === 'ok' ? 2 : (s === 'mid' ? 1 : 0); }
-function _mergeProgress(local, server) {
-  const out = {};
-  const ids = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
-  for (const id of ids) {
-    const l = (local || {})[id], s = (server || {})[id];
-    if (l == null) { out[id] = s; continue; }
-    if (s == null) { out[id] = l; continue; }
-    out[id] = _rankStatus(l) >= _rankStatus(s) ? l : s;   // 取更靠后的状态，绝不回退/丢失
-  }
-  return out;
-}
-
-// 日志去重并集（角色+内容+时间 同一条只留一份），本地在前、服务器独有追加在后
-function _unionLogs(a, b) {
-  const seen = new Set(), out = [];
-  const push = arr => { for (const m of (arr || [])) { const k = (m.role || '') + '|' + (m.x || '') + '|' + (m.t || ''); if (!seen.has(k)) { seen.add(k); out.push(m); } } };
-  push(a); push(b);
-  return out;
-}
-
-// 笔记本合并（字段级，避免整条覆盖丢数据）：
-//  - note：取非空；都非空取 updated 较新者，时间相同取较长（内容更多=保留更多信息）
-//  - logs：按 (角色+内容+时间) 去重并集，两端日志都不丢
-//  - updated：取较新一方；未知扩展字段原样合并（防止未来新增字段丢失）
-function _mergeLearnings(local, server) {
-  const out = {};
-  const ids = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
-  for (const id of ids) {
-    const l = (local || {})[id], s = (server || {})[id];
-    if (s == null) { out[id] = l; continue; }
-    if (l == null) { out[id] = s; continue; }
-    const lu = l.updated ? Date.parse(l.updated) : 0;
-    const su = s.updated ? Date.parse(s.updated) : 0;
-    const ln = (l.note || '').trim(), sn = (s.note || '').trim();
-    let note = '';
-    if (ln && !sn) note = l.note;
-    else if (sn && !ln) note = s.note;
-    else if (ln && sn) {
-      if (su > lu) note = s.note;
-      else if (lu > su) note = l.note;
-      else note = (l.note.length >= s.note.length) ? l.note : s.note;
-    }
-    const logs = _unionLogs(l.logs, s.logs);
-    const updated = su > lu ? (s.updated || null) : (lu > su ? (l.updated || null) : (l.updated || s.updated || null));
-    const merged = { note, logs, updated };
-    // 兜底：笔记本里若未来新增其它字段，原样并入，避免未知字段丢失
-    for (const k of new Set([...Object.keys(l), ...Object.keys(s)])) {
-      if (!(k in merged)) merged[k] = (l[k] !== undefined ? l[k] : s[k]);
-    }
-    out[id] = merged;
-  }
-  return out;
-}
-function _unionArr(a, b) {
-  const seen = new Set(), out = [];
-  for (const v of [...(a || []), ...(b || [])]) {
-    const k = JSON.stringify(v);
-    if (!seen.has(k)) { seen.add(k); out.push(v); }
-  }
-  return out;
-}
-function _mergeUi(local, server) {
-  const lt = _tsOf(local), st = _tsOf(server);
-  const newer = (lt >= st ? local : server) || {};          // 整体取较新一方
-  const merged = Object.assign({}, newer);                  // 较新方标量字段天然胜（与「整体取较新」一致）
-  for (const f of ['openDomains', 'openTopics', 'openTopicChats']) merged[f] = _unionArr(local && local[f], server && server[f]); // 数组并集去重，不丢展开位置
-  return merged;
-}
-function _mergeCoach(local, server) {
-  // 规范化目标：把历史上「一个用户问题(u)后狂刷成千上万条助手回复(a)」的膨胀压回「每问一答」。
-  // 做法：保留全部 u（每个用户提问都是真实发生、都应展示）；每个问题段内只保留最后一条 a。
-  // 关键：不做全文全局去重——正常对话里用户会重复提问、模型会返回相似文本，那都是合法内容，
-  // 绝不能丢掉（否则回答与对应问题错位、最近的问答消失，表现为窗口错乱）。即使历史上循环产出的
-  // a 文本各不相同（不同前缀），「每段只留最后一条 a」也能把它压回一条，从而收敛膨胀。
-  // 仅在 hydrate/import 入口运行一次（去重后保存），不在每次导出/同步时重算（省算力）。
+/* ---------- 教练对话归一化（入口级，非合并） ----------
+   仅用于把「外部数据进入内存」时可能残留的病理膨胀压回正常，不改变任何正常对话。
+   历史 bug：某次循环曾对一个用户问题(u)狂刷成千上万条助手回复(a)，导致导出膨胀。
+   归一化规则：保留全部用户提问(u)；每个问题段(相邻两 u 之间)内只保留最后一条 a（压回「每问一答」）。
+   注意：不做全文全局去重，正常对话里用户重复追问、模型返回相似文本都是合法内容，绝不能丢。
+   该归一化只在「外部数据入口」运行：① 启动水合(hydrate) ② 导入(importSync) ③ 拉取(pullFromDisk)。
+   内存本身是干净的工作副本，日常的 push / 导出 / 自动拉取都不重算（省算力，也避免把历史脏数据反复灌回内存）。 */
+function _mergeCoach(arr) {
   const out = [];
   let pendingA = null;                       // 当前问题段内待保留的最后一条 a
   const flushA = () => { if (pendingA) { out.push(pendingA); pendingA = null; } };
-  const push = arr => {
-    for (const m of (arr || [])) {
-      if (!m || typeof m !== 'object') continue;
-      if (m.role === 'u') { flushA(); out.push(m); }   // 保留所有用户提问（含重复追问）
-      else if (m.role === 'a') { pendingA = m; }        // 覆盖为当前段最后一条 a（压回「每问一答」）
-      else { out.push(m); }                             // 其它角色原样保留
-    }
-  };
-  push(local); push(server);
+  for (const m of (arr || [])) {
+    if (!m || typeof m !== 'object') continue;
+    if (m.role === 'u') { flushA(); out.push(m); }   // 保留所有用户提问（含重复追问）
+    else if (m.role === 'a') { pendingA = m; }        // 覆盖为当前段最后一条 a（压回「每问一答」）
+    else { out.push(m); }                             // 其它角色原样保留
+  }
   flushA();
   return out;
 }
 
-// 轻量精确并集（仅供「一键同步」合并用）：两侧数据在「进入内存」时已被 _mergeCoach 折叠为干净状态，
-// 此处只做 O(n) 精确去重并集（key = role + 全文），不再每次做跨问题前缀折叠——省算力，根治「每次折叠」。
-// 注意：不能用「前 60 字前缀」去重，否则会误删不同问题的真实回复（实测 89 条真实回复有 19 条与其它问题前缀相同）。
-function _unionCoachExact(local, server) {
-  const seen = new Set(), out = [];
-  const add = m => {
-    if (!m) return;
-    const k = (m.role || '') + '|' + (m.x || '');
-    if (seen.has(k)) return;
-    seen.add(k);
-    out.push(m);
-  };
-  for (const m of (local || [])) add(m);     // 本地（操作机，已干净）优先保留
-  for (const m of (server || [])) add(m);    // 服务器独有条目追加在后
-  return out;
-}
-function _mergeCfg(local, server) {
-  const out = {};
-  const keys = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
-  for (const k of keys) {
-    const l = (local || {})[k], s = (server || {})[k];
-    if (l === undefined || l === '') out[k] = s;          // 本地空：用服务器值（保住服务器独有的 Key 等）
-    else if (s === undefined || s === '') out[k] = l;      // 服务器空：用本地值
-    else out[k] = l;                                        // 都非空：本地优先（操作机优先）
-  }
-  return out;
-}
-
-export async function syncNow() {
+/* ---------- 单向拉取：挂载盘（本账户磁盘）→ 设备内存，不做任何合并 ----------
+   【磁盘是唯一真相源，内存是工作镜像】拉取 = 把磁盘当前状态原样载入设备工作副本，覆盖本地。
+   仅此一个动作：读挂载盘 → 写内存。不并集、不比较、不把本地写回（那是 push 的职责，由每次编辑的
+   pushState 完成）。coach 入口仍做一次「每问一答」归一化，仅收敛历史残留膨胀，不改变正常对话顺序与内容。
+   无后端时返回 { ok:false, reason:'no-backend' }，由 UI 引导用导出/导入文件。 */
+export async function pullFromDisk() {
   if (!PB.isBackendReady()) return { ok: false, reason: 'no-backend' };
-  // 导入覆盖保护窗口内：导入文件即唯一基准，禁止与服务器旧数据做并集（否则会 Y∪Z 翻倍）。
-  // 此窗口内直接把「当前内存(导入数据)」强推回服务器并保留，不做任何合并。
-  if (Date.now() < _importGuardUntil) {
-    const snap = fullSnapshot();
-    let wrote = false;
-    try { wrote = await PB.forcePush(); } catch (e) {}
-    if (!wrote) PB.pushStateNow();
-    return {
-      ok: true,
-      wrote,
-      skippedMerge: 'import-guard',
-      backendHost: location.host || '',
-      counts: {
-        progress: Object.keys(snap.progress).length,
-        learnings: Object.keys(snap.learnings).length,
-        coach: snap.coach.length,
-        ui: Object.keys(snap.ui).length,
-        cfg: Object.keys(snap.cfg).length
-      }
-    };
-  }
   let st;
   try { st = await PB.refreshBackendState(); } catch (e) { st = null; }
   if (!st) return { ok: false, reason: 'no-backend' };
 
-  const local = fullSnapshot();
-  const server = {
-    progress: st.progress || {},
-    learnings: st.learnings || {},
-    ui: st.ui || {},
-    coach: Array.isArray(st.coach) ? st.coach : [],
-    cfg: st.cfg || {}
-  };
-
-  const merged = {
-    progress: _mergeProgress(local.progress, server.progress),
-    learnings: _mergeLearnings(local.learnings, server.learnings),
-    ui: _mergeUi(local.ui, server.ui),
-    // 同步合并用轻量精确并集（role+全文去重）：两侧数据在「进入内存」时已被 _mergeCoach 折叠为干净状态，
-    // 此处只做 O(n) 精确去重并集，不再每次做跨问题前缀折叠（省算力，根治「每次折叠」）。
-    coach: _unionCoachExact(local.coach, server.coach),
-    cfg: _mergeCfg(local.cfg, server.cfg)
-  };
-
-  // 应用到内存（各 setter 会触发本机持久化与实时刷新）
-  // 期间置 _applyingRemote，使 notifyData 只刷确定性面板、不触发 LLM 合成（自动拉取每 30s 不该烧 token）
+  // 磁盘 → 内存（覆盖式，单向）。期间置 _applyingRemote，使 notifyData 只刷确定性面板、不触发 LLM 合成。
   _applyingRemote = true;
   try {
-    setAll(merged.progress, merged.learnings);
-    setUIState(merged.ui);
-    setCoachLog(merged.coach);
-    CFG.setCfg(merged.cfg);
+    if (st.progress && typeof st.progress === 'object') progress = st.progress;
+    if (st.learnings && typeof st.learnings === 'object') learnings = st.learnings;
+    if (st.ui && typeof st.ui === 'object') uiState = st.ui;
+    coachLog = _mergeCoach(Array.isArray(st.coach) ? st.coach : []);
+    _bumpCoach();
+    if (st.cfg && typeof st.cfg === 'object') CFG.replaceCfg(st.cfg);  // 磁盘 cfg 优先覆盖本地
   } finally {
     _applyingRemote = false;
   }
 
-  // 立即把合并结果写回本地服务器磁盘（保证三方一致，不依赖防抖）
-  let wrote = false;
-  try { wrote = await PB.forcePush(); } catch (e) {}
-
+  notifyData();
   return {
     ok: true,
-    wrote,
     backendHost: location.host || '',
     counts: {
-      progress: Object.keys(merged.progress).length,
-      learnings: Object.keys(merged.learnings).length,
-      coach: merged.coach.length,
-      ui: Object.keys(merged.ui).length,
-      cfg: Object.keys(merged.cfg).length
+      progress: Object.keys(progress).length,
+      learnings: Object.keys(learnings).length,
+      coach: coachLog.length,
+      ui: Object.keys(uiState).length,
+      cfg: st.cfg ? Object.keys(st.cfg).length : 0
     }
   };
 }
 
-/* ---------- 统一自动同步：定时拉取云端并合并（替代原云端房间自动轮询，实现跨设备无感共享同一份） ----------
-   startAutoSync(ms=30000)：开启后每 ms 调一次 syncNow()（拉云端+无损合并+强制回写），
-   合并逻辑与手动同步完全一致（_merge*，按时间戳较新者胜），多端并发也不会互相覆盖丢数据。
-   关闭 stopAutoSync()。syncNow 内部已判断后端就绪，无后端时静默返回，不影响离线使用。 */
+/* ---------- 统一自动拉取：定时把挂载盘状态单向载入设备内存（磁盘为唯一真相源，实现跨设备无感一致） ----------
+   startAutoSync(ms=30000)：开启后每 ms 调一次 pullFromDisk()（读挂载盘 → 覆盖本地，不做合并）。
+   与手动「拉取进度」完全一致（单向）。多端各自反映磁盘最新态；本地编辑会在 250ms 内 pushState 落盘，
+   故自动拉取读到的总是含本端最新编辑的磁盘态，不会丢本地改动。无后端时静默返回，不影响离线使用。 */
 let _autoTimer = null;
 export function startAutoSync(ms = 30000) {
   stopAutoSync();
-  _autoTimer = setInterval(() => { syncNow().catch(() => {}); }, ms);
+  _autoTimer = setInterval(() => { pullFromDisk().catch(() => {}); }, ms);
   return true;
 }
 export function stopAutoSync() {

@@ -3,8 +3,8 @@
 // registerProvider 已注册 cfg，每次 setCfg/replaceCfg/resetCfg 经 PB.pushState 写入
 // data/users/<uid>/state.json 的 cfg 字段。浏览器里不再写 localStorage，避免并存第二份 cfg
 // 与磁盘冲突。模块加载仅取默认值；boot 探测到后端后由 initBackendHydrate 用磁盘真值覆盖内存。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091425';
-import * as PB from './persist-backend.js?v=2026091425';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091426';
+import * as PB from './persist-backend.js?v=2026091426';
 
 // 注册到后端持久化层：模型配置随进度一起落盘
 PB.registerProvider(() => ({ cfg }));

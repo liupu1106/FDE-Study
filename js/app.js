@@ -1,17 +1,17 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091425';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091425';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091425';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091425';
-import { initSettings, refreshSettings } from './settings.js?v=2026091425';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091425';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091425';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091425';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091425';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091425';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091425';
-import { whoami, login, register, logout } from './auth.js?v=2026091425';
-import { $, $$ } from './dom.js?v=2026091425';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091426';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091426';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091426';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091426';
+import { initSettings, refreshSettings } from './settings.js?v=2026091426';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091426';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091426';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091426';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091426';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091426';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091426';
+import { whoami, login, register, logout } from './auth.js?v=2026091426';
+import { $, $$ } from './dom.js?v=2026091426';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -88,17 +88,17 @@ $('#syncUndo').addEventListener('click', () => {
   else toast('没有可恢复的备份');
 });
 
-// 🔁 一键全量同步：当前账户内存进度 ⇄ 登录账户服务器磁盘（data/users/<uid>/state.json，双向对账合并，不丢数据）
+// 🔁 单向拉取：把挂载盘（本账户磁盘）进度载入设备内存。磁盘是唯一真相源，拉取只做「磁盘 → 设备」覆盖，不做合并。
 $('#syncBtn').addEventListener('click', () => {
   fillSyncStorage();
-  // 同步弹窗打开时，按后端是否就绪决定「拉取云端并合并」可用状态
+  // 同步弹窗打开时，按后端是否就绪决定「拉取进度」可用状态
   const ol = $('#syncOneLine');
   const btn = $('#syncNowBtn');
   const st = $('#syncNowStatus');
   if (isBackendReady()) {
     if (ol) ol.classList.remove('disabled');
     if (btn) { btn.disabled = false; }
-    if (st) { st.style.display = 'block'; st.className = 'sync-note info'; st.textContent = '本地服务器已连接（' + (location.host || '') + '），可一键双向对账合并。'; }
+    if (st) { st.style.display = 'block'; st.className = 'sync-note info'; st.textContent = '本地服务器已连接（' + (location.host || '') + '），可从挂载盘拉取进度。'; }
   } else {
     if (ol) ol.classList.add('disabled');
     if (btn) { btn.disabled = true; }
@@ -110,31 +110,31 @@ $('#syncNowBtn').addEventListener('click', async () => {
   const btn = $('#syncNowBtn');
   const st = $('#syncNowStatus');
   if (btn) { btn.disabled = true; btn.textContent = '↻ 拉取中…'; }
-  if (st) { st.style.display = 'block'; st.className = 'sync-note info'; st.textContent = '正在双向对账合并…'; }
+  if (st) { st.style.display = 'block'; st.className = 'sync-note info'; st.textContent = '正在从挂载盘拉取进度…'; }
   let res;
-  try { res = await syncNow(); }
+  try { res = await pullFromDisk(); }
   catch (e) { res = { ok: false, reason: 'error', err: String(e) }; }
   if (res && res.ok) {
-    // 合并后刷新所有视图，让结果立刻可见
+    // 拉取后刷新所有视图，让结果立刻可见
     renderDomains(); renderStats(); restoreSession(); refreshSettings();
     refreshInsight(); renderConceptGraph(); renderProfileVis(); renderTodayPlan();
     runSynthesisNow();
     if (st) {
       st.style.display = 'block'; st.className = 'sync-note ok';
       const c = res.counts || {};
-      st.textContent = '✅ 同步完成（已双向合并并写回磁盘 ' + (res.wrote ? '成功' : '失败') + '）：进度 ' + c.progress + ' · 笔记 ' + c.learnings + ' · 对话 ' + c.coach + ' · 展开 ' + c.ui + ' · 配置 ' + c.cfg + ' 条';
+      st.textContent = '✅ 已从挂载盘拉取进度：进度 ' + c.progress + ' · 笔记 ' + c.learnings + ' · 对话 ' + c.coach + ' · 展开 ' + c.ui + ' · 配置 ' + c.cfg + ' 条';
     }
-    toast('拉取云端并合并完成');
+    toast('已从挂载盘拉取进度');
   } else {
     if (st) {
       st.style.display = 'block'; st.className = 'sync-note warn';
       st.textContent = res && res.reason === 'no-backend'
-        ? '未检测到本地服务器，无法一键同步。请用下方「导出/导入同步文件」在设备间搬运。'
-        : '同步失败：' + ((res && res.err) || '未知错误') + '。请重试或用导出/导入文件。';
+        ? '未检测到本地服务器，无法拉取。请用下方「导出/导入同步文件」在设备间搬运。'
+        : '拉取失败：' + ((res && res.err) || '未知错误') + '。请重试或用导出/导入文件。';
     }
-    toast('一键同步未执行（见提示）');
+    toast('拉取未执行（见提示）');
   }
-  if (btn) { btn.disabled = false; btn.textContent = '↻ 拉取云端并合并'; }
+  if (btn) { btn.disabled = false; btn.textContent = '↻ 拉取进度'; }
 });
 
 // ↻ 统一自动同步：开启后定时拉取云端并合并（跨设备无感），替代原云端房间自动轮询

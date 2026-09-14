@@ -153,9 +153,9 @@ for n in 1 2 3 4 5; do curl -s -o /dev/null -w "v$n %{http_code}\n" https://fde-
 ## 10. 跨设备同步（路线B 自建同步服务器 / Railway）实现位置
 
 - **同步服务器（已重构为多账户鉴权）**：`server.js`（零依赖 Node 标准库）提供 `/api/auth/*` 鉴权 + `GET/POST /api/state` 按当前用户读写 `data/users/<uid>/state.json`（无 `/api/cloud` 房间名模型）。部署到 Railway 即成为多账户进度中心；挂卷 `RAILWAY_VOLUME_MOUNT_PATH=/data` 跨重启持久化。
-- **前端同步逻辑**：`js/store.js` 的 `syncNow()` / `importSync` / `exportSync` 直接对已登录账户的 `/api/state` 做双向对账合并与导入导出；复用 `_mergeRecords/_mergeUi/_mergeCoach/_mergeCfg`，与本地一键同步一致。
-- **实时自动同步**：`store.js` 的 `startAutoSync()`（已登录后端时）数据变更防抖 1.5s 推、每 8s 拉当前账户服务器副本；`_applyingRemote` 防「拉取应用远端数据」触发自循环。
-- **弹窗接线**：`index.html` 同步弹窗「🔄 同步进度」含「一键全量同步」（已登录后端可用）+「导出/导入同步文件」桥接；`js/app.js` 的 `syncNow()` / `importSync` / `exportSync` 接线。自动同步开关随账户状态持久化。
+- **前端同步逻辑（磁盘是唯一真相源，单向）**：`js/store.js` 的 `pullFromDisk()` 把已登录账户的 `/api/state` 原样载入设备内存（覆盖式，不做任何合并）；`importSync` / `exportSync` 负责文件桥接。`_mergeCoach` 仅作为「入口级归一化」在 ① 启动水合 ② 导入 ③ 拉取 三处运行（把历史病理膨胀压回「每问一答」），不参与任何双向对账。
+- **实时自动拉取**：`store.js` 的 `startAutoSync()`（已登录后端时）每 30s 调一次 `pullFromDisk()`（单向拉取，无合并）；本地编辑在 250ms 内 `pushState` 落盘，故自动拉取读到的总是含本端最新编辑的磁盘态，不会丢本地改动；`_applyingRemote` 防拉取应用远端数据时触发 LLM 合成。
+- **弹窗接线**：`index.html` 同步弹窗「🔄 同步进度」含「拉取进度」按钮（已登录后端可用，单向覆盖式）+「导出/导入同步文件」桥接；`js/app.js` 的 `pullFromDisk()` / `importSync` / `exportSync` 接线。自动同步开关随账户状态持久化。
 - **已弃用**：WorkBuddy Cloud Service 路线②（本环境无绑定通道）；以及旧「房间名式 `/api/cloud` 共享槽」也已移除，统一改为「登录账户 + 按用户隔离」模型。
 
 ---
