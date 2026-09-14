@@ -1,13 +1,13 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091412';
-import { startSTT } from './voice.js?v=2026091412';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091412';
-import { callParams, isReady } from './config.js?v=2026091412';
-import { COACH_SYS } from './data.js?v=2026091412';
-import { scheduleSynthesis } from './assess.js?v=2026091412';
-import { analyze, learnerContext } from './insight.js?v=2026091412';
-import { $, $$ } from './dom.js?v=2026091412';
+import { toast, showExportModal } from './ui.js?v=2026091413';
+import { startSTT } from './voice.js?v=2026091413';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091413';
+import { callParams, isReady } from './config.js?v=2026091413';
+import { COACH_SYS } from './data.js?v=2026091413';
+import { scheduleSynthesis } from './assess.js?v=2026091413';
+import { analyze, learnerContext } from './insight.js?v=2026091413';
+import { $, $$ } from './dom.js?v=2026091413';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -106,7 +106,8 @@ async function coachSend() {
   coachCtrl = new AbortController();
   $('#coachStop').style.display = '';
   try {
-    const acc = await callLLMStream({ ...c, sys, msgs, maxTokens: 800, signal: coachCtrl.signal, onDelta: t => { aBody.textContent = t; } });
+    let prevLen = 0;  // 流式增量只追加新片段，避免每次全量覆盖导致 O(n²) 重排
+    const acc = await callLLMStream({ ...c, sys, msgs, maxTokens: 1500, signal: coachCtrl.signal, onDelta: t => { aBody.textContent += (t.length > prevLen) ? t.slice(prevLen) : ''; prevLen = t.length; } });
     chatHistory = windowed.concat([{ role: 'user', content: text }, { role: 'assistant', content: acc }]);
     appendCoach('a', acc);
     // 自动评估：合并到「单次合成」——防抖后由 scheduleSynthesis 一次 LLM 同时更新雷达 + 教练点评
