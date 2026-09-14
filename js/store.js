@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091414';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091414';
-import * as PB from './persist-backend.js?v=2026091414';
-import * as CFG from './config.js?v=2026091414';
-import { toast } from './ui.js?v=2026091414';
+import { $ } from './dom.js?v=2026091415';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091415';
+import * as PB from './persist-backend.js?v=2026091415';
+import * as CFG from './config.js?v=2026091415';
+import { toast } from './ui.js?v=2026091415';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091414';
+export const APP_VERSION = '2026091415';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -59,6 +59,11 @@ export function saveLearnings() { PB.pushState(); notifyData(); }
 let _onData = null;
 let _applyingRemote = false;   // 远端同步合并期间为 true，notifyData 据此跳过 LLM 合成（只刷确定性面板，省 token）
 export function setDataListener(fn) { _onData = (typeof fn === 'function') ? fn : null; }
+// 导入覆盖保护：导入成功(forcePush 落地)后一段时间内，禁止 syncNow 与「服务器旧数据」做并集合并。
+// 否则 forcePush 写服务器的 POST 在飞行中时（Railway scale-to-0 首写常 0.7~2s），auto-sync 定时 tick 读到旧数据
+// 会 Y∪Z 翻倍（导入 20MB + 旧 20MB = 导出 40MB）。窗口内 syncNow 只把导入数据强推回服务器，保证导入=唯一基准。
+let _importGuardUntil = 0;
+const IMPORT_MERGE_GUARD_MS = 120000;
 export function notifyData() {
   if (_onData) { try { _onData(_applyingRemote); } catch (e) {} }
 }
@@ -794,6 +799,8 @@ export function importSync(file) {
           _persisted = await PB.forcePush();
         } catch (e) {}
         if (!_persisted) PB.pushStateNow();               // 兜底：仍未连通则标记 pending，待后端可达自动补推（pushStateNow 已会主动唤醒后端）
+        // 导入已落盘（或已排队补推）：开启合并抑制窗口，避免随后 auto-sync 把服务器旧数据并回（见 _importGuardUntil 说明）
+        if (_persisted) _importGuardUntil = Date.now() + IMPORT_MERGE_GUARD_MS;
         resolve({
           progress: Object.keys(data).length,
           learnings: Object.keys(lrn).length,
@@ -931,6 +938,27 @@ function _mergeCfg(local, server) {
 
 export async function syncNow() {
   if (!PB.isBackendReady()) return { ok: false, reason: 'no-backend' };
+  // 导入覆盖保护窗口内：导入文件即唯一基准，禁止与服务器旧数据做并集（否则会 Y∪Z 翻倍）。
+  // 此窗口内直接把「当前内存(导入数据)」强推回服务器并保留，不做任何合并。
+  if (Date.now() < _importGuardUntil) {
+    const snap = fullSnapshot();
+    let wrote = false;
+    try { wrote = await PB.forcePush(); } catch (e) {}
+    if (!wrote) PB.pushStateNow();
+    return {
+      ok: true,
+      wrote,
+      skippedMerge: 'import-guard',
+      backendHost: location.host || '',
+      counts: {
+        progress: Object.keys(snap.progress).length,
+        learnings: Object.keys(snap.learnings).length,
+        coach: snap.coach.length,
+        ui: Object.keys(snap.ui).length,
+        cfg: Object.keys(snap.cfg).length
+      }
+    };
+  }
   let st;
   try { st = await PB.refreshBackendState(); } catch (e) { st = null; }
   if (!st) return { ok: false, reason: 'no-backend' };

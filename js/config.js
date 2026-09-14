@@ -1,8 +1,8 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091414';
-import * as PB from './persist-backend.js?v=2026091414';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091415';
+import * as PB from './persist-backend.js?v=2026091415';
 
 // 注册到后端持久化层：模型配置 + 纠错方式随进度一起落盘
 PB.registerProvider(() => ({ cfg, sttMode }));
