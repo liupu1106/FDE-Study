@@ -169,3 +169,32 @@
 | 2026091410 | **修复在线教练全程无回复**：`insight.js` 的 `_lcVersion` 未声明致 ESM 抛 `ReferenceError`、`coachSend` 在 try 外调用静默中止；补声明 + `coachSend` 包 `try/catch` 降级基础系统提示；全量 bump `?v=1410` |
 
 所有改动已 `git push` 到 GitHub master（最新 commit `15680a7`），Railway 已自动重部署并完成上述验证。
+
+
+---
+
+## 六、导入是否落到「当前用户 state」的核查（2026-09-14）
+
+**用户疑问**：同步进度导入文件未持久化，且页面提示「浏览器 localStorage 与磁盘 data/state.json 做双向对账合并、磁盘是服务器全局共享」——担心导入跑到了错误的（全局）位置，而非当前登录用户的 state。
+
+**结论**：导入**一直**落到当前登录账户的 `data/users/<uid>/state.json`，不存在误存全局文件的问题。用户看到的是**多账户改造前的旧文案**，三处均过时且误导（声称 localStorage + 全局单文件 + 全局共享）。
+
+**后端证据**（server.js）：
+- `GET/POST /api/state` 先 `uidFromReq(req)` 解出当前登录用户 uid（L221）；
+- `writeUserState(uid, obj)` 写 `data/users/<uid>/state.json`（L240、L155-160）；`readUserState` 同理（L163-165）。
+- 即 `importSync → forcePush/setAll → POST /api/state` 后端按登录 cookie 落到当前用户。config 也注册了 provider（config.js L8），模型配置同样随导入落当前账户。
+
+**线上实证**（curl 模拟导入，唯一标记 IMPORT_PROOF）：
+
+| 验证项 | 结果 |
+| 导入写入 POST /api/state | 200 |
+| test_a 立即复读（导入持久化） | marker 命中=1 ✅ |
+| test_a 全新会话复读（模拟关闭重开/重载） | marker 命中=1 ✅ |
+| test_b 复读（隔离 / 非全局文件） | 命中=0 ✅ |
+
+→ 导入已持久化、存活重载、且按账户隔离（不是全局文件）。
+
+**修复**（bump ?v=2026091411，commit `9381270`，已部署）：
+1. `index.html` 页脚：删「本机浏览器 localStorage / 全局 data/state.json」，改为「按登录账户隔离存于 `data/users/<uid>/state.json`，不上传第三方」。
+2. `index.html` 一键同步提示：删「浏览器 localStorage 与磁盘 data/state.json」「服务器全局共享」，改为「当前账户的内存进度与服务器磁盘（本账户 `data/users/<uid>/state.json`）双向对账合并；进度按登录账户隔离，同一账户跨设备互通、换账户互不可见」。
+3. `js/app.js` describeStorage：后端就绪显示「登录账户服务器磁盘（data/users/<uid>/state.json）」，未就绪显示「本机内存（未连接服务器，刷新可能丢失）」（不再谎称 localStorage）。
