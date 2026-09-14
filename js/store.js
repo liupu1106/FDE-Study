@@ -1,9 +1,9 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091421';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091421';
-import * as PB from './persist-backend.js?v=2026091421';
-import * as CFG from './config.js?v=2026091421';
-import { toast } from './ui.js?v=2026091421';
+import { $ } from './dom.js?v=2026091422';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091422';
+import * as PB from './persist-backend.js?v=2026091422';
+import * as CFG from './config.js?v=2026091422';
+import { toast } from './ui.js?v=2026091422';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
@@ -712,8 +712,14 @@ export function initBackendHydrate() {
   if (st.progress && typeof st.progress === 'object') { progress = st.progress; changed = true; }
   if (st.learnings && typeof st.learnings === 'object') { learnings = st.learnings; changed = true; }
   if (st.ui && typeof st.ui === 'object') { uiState = st.ui; changed = true; }
-  if (Array.isArray(st.coach)) { coachLog = st.coach; changed = true; }
-  if (changed) { PB.pushState(); notifyData(); toast('已从服务器恢复进度'); }
+  if (Array.isArray(st.coach)) { coachLog = _mergeCoach([], st.coach); changed = true; }
+  if (changed) {
+    PB.pushState();
+    // 水合时已把历史膨胀数据折叠为干净状态，立即强推回服务器磁盘，
+    // 保证「磁盘 / 导出」永远是干净的——只折叠这一次，之后落盘/导出/同步都读干净内存，不再重复折叠（省算力）。
+    try { const fp = PB.forcePush(); if (fp && fp.catch) fp.catch(() => {}); } catch (e) {}
+    notifyData(); toast('已从服务器恢复进度');
+  }
   return changed;
 }
 
@@ -733,9 +739,9 @@ export function fullSnapshot() {
     progress: progress || {},
     learnings: learnings || {},
     ui: getUIState() || {},
-    // 导出 / 落盘前先折叠：即使内存里因任何原因残留膨胀，同步文件与服务器磁盘也永远是干净的，
-    // 从根上杜绝「导出的进度又出现重复」（上次只修了写入与合并，漏了导出/水合两处出口）。
-    coach: _mergeCoach([], getCoachLog() || []),
+    // 内存 (coachLog) 即唯一真相源且常驻干净（水合/导入时折叠一次 + appendCoach 防重复写入），
+    // 故直接读取，不在每次导出/落盘时重复折叠（省算力）。
+    coach: getCoachLog() || [],
     cfg: CFG.getCfg()
   };
 }
@@ -800,7 +806,8 @@ export function importSync(file) {
         const data = (obj.progress && typeof obj.progress === 'object') ? obj.progress : {};
         const lrn = (obj.learnings && typeof obj.learnings === 'object') ? obj.learnings : {};
         const ui = (obj.ui && typeof obj.ui === 'object') ? obj.ui : {};
-        const coach = Array.isArray(obj.coach) ? obj.coach : [];
+        const coachRaw = Array.isArray(obj.coach) ? obj.coach : [];
+        const coach = _mergeCoach([], coachRaw);          // 导入即折叠一次（历史膨胀数据压回干净状态）
         const cfg = (obj.cfg && typeof obj.cfg === 'object') ? obj.cfg : null;
 
         backupCurrent();                                  // 覆盖前先备份
@@ -824,7 +831,7 @@ export function importSync(file) {
         resolve({
           progress: Object.keys(data).length,
           learnings: Object.keys(lrn).length,
-          coach: coach.length,
+          coach: coach.length,   // 已是折叠后的干净条数
           ui: Object.keys(ui).length,
           cfg: !!cfg
         });
@@ -964,6 +971,23 @@ function _mergeCoach(local, server) {
   push(local); push(server);
   return out;
 }
+
+// 轻量精确并集（仅供「一键同步」合并用）：两侧数据在「进入内存」时已被 _mergeCoach 折叠为干净状态，
+// 此处只做 O(n) 精确去重并集（key = role + 全文），不再每次做跨问题前缀折叠——省算力，根治「每次折叠」。
+// 注意：不能用「前 60 字前缀」去重，否则会误删不同问题的真实回复（实测 89 条真实回复有 19 条与其它问题前缀相同）。
+function _unionCoachExact(local, server) {
+  const seen = new Set(), out = [];
+  const add = m => {
+    if (!m) return;
+    const k = (m.role || '') + '|' + (m.x || '');
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(m);
+  };
+  for (const m of (local || [])) add(m);     // 本地（操作机，已干净）优先保留
+  for (const m of (server || [])) add(m);    // 服务器独有条目追加在后
+  return out;
+}
 function _mergeCfg(local, server) {
   const out = {};
   const keys = new Set([...Object.keys(local || {}), ...Object.keys(server || {})]);
@@ -1016,7 +1040,9 @@ export async function syncNow() {
     progress: _mergeProgress(local.progress, server.progress),
     learnings: _mergeLearnings(local.learnings, server.learnings),
     ui: _mergeUi(local.ui, server.ui),
-    coach: _mergeCoach(local.coach, server.coach),
+    // 同步合并用轻量精确并集（role+全文去重）：两侧数据在「进入内存」时已被 _mergeCoach 折叠为干净状态，
+    // 此处只做 O(n) 精确去重并集，不再每次做跨问题前缀折叠（省算力，根治「每次折叠」）。
+    coach: _unionCoachExact(local.coach, server.coach),
     cfg: _mergeCfg(local.cfg, server.cfg)
   };
 
