@@ -1,15 +1,14 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091416';
-import { callLLMStream, errMsg } from './coach.js?v=2026091416';
-import { callParams, isReady } from './config.js?v=2026091416';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091416';
-import { startSTT } from './voice.js?v=2026091416';
-import { toast } from './ui.js?v=2026091416';
-import { scheduleSynthesis } from './assess.js?v=2026091416';
-import { learnerContext } from './insight.js?v=2026091416';
-import { $, $$ } from './dom.js?v=2026091416';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091417';
+import { callLLMStream, errMsg } from './coach.js?v=2026091417';
+import { callParams, isReady } from './config.js?v=2026091417';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091417';
+import { toast } from './ui.js?v=2026091417';
+import { scheduleSynthesis } from './assess.js?v=2026091417';
+import { learnerContext } from './insight.js?v=2026091417';
+import { $, $$ } from './dom.js?v=2026091417';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -67,16 +66,13 @@ function buildChat(tid, question, mountEl) {
   head.innerHTML = '<span>💬 苏格拉底对话 · ' + tid + (question ? '</span><span class="tchat-meta">针对该题</span>' : '</span><span class="tchat-meta">直连你的模型（全局配置）</span>');
 
   const box = document.createElement('div'); box.className = 'tchat-box';
-  const live = document.createElement('div'); live.className = 'tchat-live';  // 语音实时中间字预览
   const input = document.createElement('textarea'); input.className = 'tchat-input'; input.placeholder = '就这个主题提问，或说「帮我过一遍这个知识点」…';
   const bar = document.createElement('div'); bar.className = 'tchat-bar';
-  const mic = document.createElement('button'); mic.className = 'mic'; mic.title = '语音输入（点我说话）'; mic.setAttribute('aria-label', '语音输入');
-  mic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
   const send = document.createElement('button'); send.className = 'btn primary'; send.textContent = '发送';
   const stop = document.createElement('button'); stop.className = 'btn'; stop.textContent = '停止'; stop.style.display = 'none';
   const sum = document.createElement('button'); sum.className = 'btn mini'; sum.textContent = '✨ 用AI总结';
   const noteBtn = document.createElement('button'); noteBtn.className = 'btn mini'; noteBtn.textContent = '📝 存笔记';
-  bar.append(mic, send, stop, sum, noteBtn);
+  bar.append(send, stop, sum, noteBtn);
 
   const noteWrap = document.createElement('div'); noteWrap.className = 'tnote'; noteWrap.style.display = 'none';
   const noteTa = document.createElement('textarea'); noteTa.className = 'tnote-input'; noteTa.placeholder = '写下你今天对这个主题学到的最关键的一点（会进学习总结与下次起点）…';
@@ -116,16 +112,6 @@ function buildChat(tid, question, mountEl) {
   send.addEventListener('click', doSend);
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
   stop.addEventListener('click', () => { if (ctrls[tid]) ctrls[tid].abort(); });
-  let lastVoice = '';
-  mic.addEventListener('click', () => startSTT(
-    t => { const base = input.value ? input.value + ' ' : ''; input.value = base + t; lastVoice = t; input.focus(); },
-    mic, callLLMStream,
-    { liveEl: live, onRefine: better => {
-        if (lastVoice && input.value.endsWith(lastVoice)) input.value = input.value.slice(0, input.value.length - lastVoice.length) + better;
-        else input.value = (input.value ? input.value + ' ' : '') + better;
-        lastVoice = better; input.focus();
-    } }
-  ));
   sum.addEventListener('click', () => {
     const c = cfg();
     if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }

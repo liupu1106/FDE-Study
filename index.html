@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091416">
+<link rel="stylesheet" href="css/styles.css?v=2026091417">
 </head>
 <body>
 <header class="top">
@@ -98,7 +98,7 @@
 
     <section class="block">
       <h2>🧠 苏格拉底式自测</h2>
-      <p class="desc">选一个域，平台逐条抛出引导问题（不直接给答案，逼你自己讲一遍）。答完自评"我会了 / 还不太会 / 完全不会"——自评会同步写进该主题进度。可用🔊读题、🎤语音作答。</p>
+      <p class="desc">选一个域，平台逐条抛出引导问题（不直接给答案，逼你自己讲一遍）。答完自评"我会了 / 还不太会 / 完全不会"——自评会同步写进该主题进度。可用🔊读题。</p>
       <div class="card consol" id="consolCard">
         <h3>🩹 待巩固（<span id="consolCount">0</span>）</h3>
         <p class="desc">自测「❌ 完全不会」的题会自动进这里，下次自测优先回放；点「开始巩固」只刷这些薄弱点。每条可点「✓ 已会」移出。</p>
@@ -118,12 +118,8 @@
         </div>
         <div class="voicebar">
           <button class="btn mini" id="testRead">🔊 读当前题</button>
-          <button class="mic" id="testMic" title="语音作答" aria-label="语音作答">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
-          </button>
           <button class="btn mini" id="aiQuizBtn" title="让 AI 按当前域出开放式自测题">🤖 AI 出题</button>
         </div>
-        <div class="stt-live" id="testLive"></div>
         <div class="tchat" id="testChat" style="display:none"></div>
         <div class="test-hint" id="testHint"></div>
       </div>
@@ -229,7 +225,7 @@
       本平台由 <code>FDE-Study/CLAUDE.md</code> 生成，结构对齐 <a href="https://github.com/chenran818/CFP-Study" target="_blank" rel="noopener">chenran818/CFP-Study</a> 苏格拉底式陪学方法。<br>
       知识域融合两份认证：<a href="https://www.anthropic.com/learn/certifications" target="_blank" rel="noopener">Anthropic CCAR-F</a>（2026-03）· <a href="https://cloud.tencent.com/announce/detail/2409" target="_blank" rel="noopener">腾讯云 ADP FDE 认证</a>（2026-08-18）。<br>
       进度按<b>登录账户隔离</b>存于服务器磁盘（<code>data/users/&lt;uid&gt;/state.json</code>），不上传第三方；点顶部「🔄 同步进度」可导出/导入完整同步文件，在线上与本地之间（或换设备）搬运当前账户的进度（含笔记 / 对话 / 配置）。<br>
-      🔊 语音用浏览器原生 Web Speech API（Chrome / Edge 支持最佳）；🤖 在线教练由你的浏览器直连你填的模型 API，Key 仅存本机。
+      🔊 朗读（TTS）用浏览器原生 Web Speech API（Chrome / Edge 支持最佳）；🤖 在线教练由你的浏览器直连你填的模型 API，Key 仅存本机。
     </footer>
   </div>
 
@@ -263,14 +259,10 @@
       </div>
       <div class="chat" id="chat"></div>
       <div class="coach-input">
-        <button class="mic" id="coachMic" title="语音输入（点我说话）" aria-label="语音输入">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
-        </button>
         <textarea id="coachText" placeholder="问教练任何 FDE 问题，例如：「用小白能懂的话讲一遍 B.5 客户需求理解」「C.12 的 MCP 和直接调 API 差在哪」"></textarea>
         <button class="btn primary" id="coachSend">发送</button>
         <button class="btn" id="coachStop" style="display:none">停止</button>
       </div>
-      <div class="stt-live" id="coachLive"></div>
       <details class="corsdetails">
         <summary>遇到 CORS / Failed to fetch？点开看本地代理方案（免费、仅本机）</summary>
         <p>多数厂商 API 出于防盗刷不允许任意网页跨域。复制下面脚本存为 <code>cors_proxy.py</code>，在本机起一个带 CORS 头、只转发你指定厂商的反向代理，再把 Base URL 填 <code>http://localhost:8787</code> 即可。</p>
@@ -351,34 +343,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
       <div class="full"><label>Base URL（兼容 /v1，或 Anthropic /v1）</label><input id="cfgBase" placeholder="https://api.openai.com/v1"></div>
       <div class="full"><label>API Key（仅本机）</label><input id="cfgKey" type="password" placeholder="sk-..."></div>
       <div class="full"><label>系统提示（苏格拉底教练协议，可改）</label><textarea id="cfgSys"></textarea></div>
-      <div class="full cfg-stt"><label>语音识别纠错方式</label>
-        <select id="cfgSttMode">
-          <option value="local+ai">本地词典 + AI 精修（推荐：先秒回，AI 后台精修后替换）</option>
-          <option value="local">仅本地词典（秒回、离线，不调大模型）</option>
-          <option value="off">关闭纠错（用原始识别结果）</option>
-        </select>
-        <div class="stt-tip">本地词典秒修 FDE/MCP/API/Agent 等被音译的术语；AI 精修负责更细腻的同音错字，在后台跑不卡输入。</div>
-      </div>
-      <div class="full cfg-stt">
-        <div class="stt-title">🎤 语音识别引擎（STT）</div>
-        <div class="stt-row"><label>识别引擎</label>
-          <select id="cfgSttProvider">
-            <option value="browser">浏览器内置（免费 · 中/英切换 · 实时中间字）</option>
-            <option value="whisper">Whisper API（OpenAI 兼容 · 需 Key · 可换 gpt-4o-transcribe）</option>
-            <option value="dashscope">DashScope 中文引擎（Paraformer/Qwen3-ASR · 中文最强 · 经 Railway 代理）</option>
-          </select>
-        </div>
-        <div class="stt-row" id="sttLangRow"><label>识别语言</label>
-          <select id="cfgSttLang">
-            <option value="zh-CN">中文（zh-CN）</option>
-            <option value="en-US">英文（en-US）</option>
-          </select>
-        </div>
-        <div class="stt-row" id="sttBaseRow" style="display:none"><label id="sttBaseLabel">Whisper Base URL（留空则沿用上方 Base）</label><input id="cfgSttBase" placeholder="https://api.openai.com/v1"></div>
-        <div class="stt-row" id="sttModelRow" style="display:none"><label id="sttModelLabel">模型名</label><select id="cfgSttModel"></select></div>
-        <div class="stt-row" id="sttKeyRow" style="display:none"><label>DashScope API Key</label><input id="cfgSttKey" type="password" placeholder="sk-..."></div>
-        <div class="stt-tip" id="sttTip"></div>
-      </div>
     </div>
     <p class="cfg-tip warn">⚠️ 多数厂商 API 不允许浏览器跨域，遇 CORS 请用本页底部「本地代理」方案，把 Base URL 改为 <code>http://localhost:8787</code>。调用产生的费用与风险由你自担。</p>
     <div class="row">
@@ -445,6 +409,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091416"></script>
+  <script type="module" src="js/app.js?v=2026091417"></script>
 </body>
 </html>

@@ -1,5 +1,9 @@
 # FDE-Study 语音识别引擎优化 · 选型简报（2026-09-13）
 
+> ⚠️ **已废弃（2026-09-14）**：语音识别（STT）与语音纠错功能已整体移除——`/api/asr` 代理、麦克风录音、`js/voice.js` 的 STT 分发与 `js/correct.js` 本地术语纠错词典全部删除，仅保留 🔊 朗读（TTS，浏览器原生 Web Speech API，纯输出无需 Key）。下方选型/路线/验收均针对已删除的功能，仅作历史存档，不再实施。
+
+> 移除原因：① 长连接（DashScope 转写轮询）易被 Railway 代理掐断，上报 `connection closed`；② 大文件写入曾被 8MB 上限 `req.destroy()` 拒绝，导致导入/导出进度翻倍。详见 `handover.md` 第 7 节「已知限制」。
+
 ## 一、现状诊断（问题在哪）
 
 当前 `js/voice.js` 的 STT 有两套引擎，由 `js/config.js` 的 `sttProvider` 切换：

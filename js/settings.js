@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
 // 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091416';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg, getSttMode, setSttMode, getSttCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091416';
-import { toast } from './ui.js?v=2026091416';
-import { $ } from './dom.js?v=2026091416';
+import { VENDORS, MODELS } from './data.js?v=2026091417';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091417';
+import { toast } from './ui.js?v=2026091417';
+import { $ } from './dom.js?v=2026091417';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -44,63 +44,6 @@ function syncForm() {
   $('#cfgBase').value = c.base || '';
   $('#cfgKey').value = c.key || '';
   $('#cfgSys').value = c.sys || '';
-  const sc = $('#cfgSttMode'); if (sc) sc.value = getSttMode();
-  // STT 引擎设置
-  const st = getSttCfg();
-  $('#cfgSttProvider').value = st.provider;
-  $('#cfgSttLang').value = st.lang;
-  $('#cfgSttBase').value = st.base || '';
-  fillSttModels(st.provider, st.model);   // 先填充模型下拉再设值（否则空 select 无法选中）
-  $('#cfgSttKey').value = st.key || '';   // 回填独立 STT Key（否则保存后弹窗显示空白，误以为没存，且二次保存会用空值覆盖）
-  updateSttVisibility();
-}
-
-// 根据所选引擎显示对应字段，并填充模型下拉
-function updateSttVisibility() {
-  const provider = $('#cfgSttProvider').value;
-  const langRow = $('#sttLangRow'), baseRow = $('#sttBaseRow'), modelRow = $('#sttModelRow'),
-        keyRow = $('#sttKeyRow'), tip = $('#sttTip'), baseLabel = $('#sttBaseLabel'), modelLabel = $('#sttModelLabel');
-  const isBrowser = provider === 'browser';
-  const isWhisper = provider === 'whisper';
-  const isDash = provider === 'dashscope';
-  langRow.style.display = isBrowser ? 'flex' : 'none';
-  baseRow.style.display = isBrowser ? 'none' : 'flex';
-  modelRow.style.display = isBrowser ? 'none' : 'flex';
-  keyRow.style.display  = isDash ? 'flex' : 'none';
-  if (baseLabel) baseLabel.textContent = isDash ? 'Railway ASR 代理地址（即你的 Railway server URL，如 https://fde-study-production.up.railway.app）' : 'Whisper Base URL（留空则沿用上方 Base）';
-  if (modelLabel) modelLabel.textContent = isDash ? 'DashScope 模型（中文引擎）' : 'Whisper 模型名';
-  fillSttModels(provider, $('#cfgSttModel').value);
-  if (isDash) {
-    tip.textContent = 'DashScope 中文引擎：浏览器录音 → 你的 Railway server（/api/asr）暂存并暴露公网 URL → DashScope 异步转写。中文 CER 1.95%~3.76%、22 方言，质量远强于 whisper-1，免费且你已有 Key。需填 DashScope Key + 代理地址。';
-  } else if (isWhisper) {
-    tip.textContent = 'Whisper 由你的浏览器直连 OpenAI 兼容的 /v1/audio/transcriptions（真·中英混合）。Base 留空则沿用上方 Base URL；若遇 CORS，用本页底部「本地代理」把 Base 改为 http://localhost:8787。';
-  } else {
-    tip.textContent = '浏览器内置免费、无需 Key；但同一时刻只支持单一语言，中/英请在此切换。开启「实时中间字」边说边显示。';
-  }
-}
-
-// 按引擎填充模型下拉（避免硬编码模型名散落多处）
-function fillSttModels(provider, current) {
-  const sel = $('#cfgSttModel');
-  if (!sel) return;
-  let opts = [];
-  if (provider === 'dashscope') {
-    opts = [
-      ['paraformer-v2', 'paraformer-v2（中文通用 · 推荐）'],
-      ['qwen3-asr', 'qwen3-asr（22 方言 · 更强）'],
-      ['sensevoice-v1', 'sensevoice-v1（多语种 · 带情感标签）']
-    ];
-  } else if (provider === 'whisper') {
-    opts = [
-      ['gpt-4o-transcribe', 'gpt-4o-transcribe（OpenAI · 中英混合最强）'],
-      ['gpt-4o-mini-transcribe', 'gpt-4o-mini-transcribe（OpenAI · 轻量便宜）'],
-      ['whisper-1', 'whisper-1（旧版 · 免费额度）']
-    ];
-  }
-  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-  // 选中当前模型（若不在列表则保留原值）
-  if (current && opts.some(o => o[0] === current)) sel.value = current;
-  else if (opts.length) sel.value = opts[0][0];
 }
 
 // 顶部按钮状态：已配置(Key/Base/Model 齐)显示绿点，否则提示未配置
@@ -128,20 +71,13 @@ export function refreshSettings() { syncForm(); updateBadge(); }
 function saveForm() {
   const sel = $('#cfgModel');
   const model = sel.value === '__custom__' ? $('#cfgModelCustom').value.trim() : sel.value.trim();
-  const provider = $('#cfgSttProvider').value;
   setCfg({
     vendor: $('#cfgVendor').value,
     base: $('#cfgBase').value.trim(),
     key: $('#cfgKey').value.trim(),
     model,
-    sys: $('#cfgSys').value.trim(),
-    sttProvider: $('#cfgSttProvider').value,
-    sttLang: $('#cfgSttLang').value,
-    sttBase: $('#cfgSttBase').value.trim(),
-    sttKey: $('#cfgSttKey').value.trim(),
-    sttModel: $('#cfgSttModel').value.trim() || 'whisper-1'
+    sys: $('#cfgSys').value.trim()
   });
-  setSttMode($('#cfgSttMode').value);
   // 厂商切换后 style/ver 也要跟着走（用户可能手改了 vendor 但没触发 change）
   const p = vendorPreset($('#cfgVendor').value);
   if (p) setCfg({ style: p.style, ver: p.ver });
@@ -161,7 +97,6 @@ export function initSettings() {
     if (p) setCfg(p);          // 切厂商 → 自动带出该厂商的 base / 默认模型 / 协议
     syncForm();
   });
-  $('#cfgSttProvider').addEventListener('change', updateSttVisibility);
   $('#cfgModel').addEventListener('change', () => {
     $('#cfgModelCustom').style.display = $('#cfgModel').value === '__custom__' ? 'block' : 'none';
   });

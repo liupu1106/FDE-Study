@@ -44,7 +44,7 @@ cd FDE-Study
    - 勾选「未开始 / 在学 / 已掌握」，进度自动保存到你的登录账户（服务器 `data/users/<uid>/state.json`，跨设备互通）
    - 顶部实时显示总进度环 + 八域雷达图
    - 选目标（现场交付 / 拿腾讯云证 / 过 Anthropic 面试）自动高亮重点域
-   - 🔊 语音朗读 / 🎤 语音作答（浏览器原生 Web Speech API）
+   - 🔊 朗读（TTS，浏览器原生 Web Speech API，纯输出无需 Key）；语音识别（STT）/ 语音纠错已于 2026-09-14 移除
    - 📖 每个主题内「查说明」展开参考概述（标注需核对官方文档）
    - 🤖 在线教练模式：填你自己的 API Key + Base + Model，浏览器直连 OpenAI 兼容 / DeepSeek / 通义 / Anthropic / Ollama，流式苏格拉底对话（含本地 CORS 代理方案）
    - 「导出进度」可下载 JSON，辅助同步到下方 tracker

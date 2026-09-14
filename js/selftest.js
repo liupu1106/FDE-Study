@@ -1,12 +1,12 @@
 // ====== selftest.js · 苏格拉底式自测（选域→抽题→自评→回写进度；可就题深聊） ======
-import { DOMAINS } from './data.js?v=2026091416';
-import { progress, save, setUIState, getConsolidate, getConsolidateItems, addConsolidate, removeConsolidate, clearConsolidate, setConsolidateReviewed } from './store.js?v=2026091416';
-import { renderDomains, markStatus } from './render.js?v=2026091416';
-import { tts, startSTT } from './voice.js?v=2026091416';
-import { mountTestChat } from './studychat.js?v=2026091416';
-import { callLLMStream, errMsg } from './coach.js?v=2026091416';
-import { toast } from './ui.js?v=2026091416';
-import { $, $$ } from './dom.js?v=2026091416';
+import { DOMAINS } from './data.js?v=2026091417';
+import { progress, save, setUIState, getConsolidate, getConsolidateItems, addConsolidate, removeConsolidate, clearConsolidate, setConsolidateReviewed } from './store.js?v=2026091417';
+import { renderDomains, markStatus } from './render.js?v=2026091417';
+import { tts } from './voice.js?v=2026091417';
+import { mountTestChat } from './studychat.js?v=2026091417';
+import { callLLMStream, errMsg } from './coach.js?v=2026091417';
+import { toast } from './ui.js?v=2026091417';
+import { $, $$ } from './dom.js?v=2026091417';
 
 let testDomain = null;
 let testQueue = [];
@@ -125,18 +125,6 @@ export function initSelfTest() {
       .catch(e => { if (qEl) qEl.textContent = old; toast(errMsg(e)); });
   });
 
-  let lastVoice = '';
-  $('#testMic').addEventListener('click', () => {
-    startSTT(
-      text => { lastVoice = text; renderVoiceAnswer(text); },
-      $('#testMic'), callLLMStream,
-      { liveEl: $('#testLive'), onRefine: better => { lastVoice = better; renderVoiceAnswer(better); } }
-    );
-  });
-  function renderVoiceAnswer(text) {
-    $('#testHint').textContent = '🎤 你的语音作答：「' + text + '」\n（自评时参考这段话：能流畅讲清=我会了；卡壳=还不太会；开不了口=完全不会）';
-    $('#testHint').className = 'test-hint show';
-  }
 }
 
 function esc(s) {

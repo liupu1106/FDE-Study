@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091416';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091416';
-import * as PB from './persist-backend.js?v=2026091416';
-import * as CFG from './config.js?v=2026091416';
-import { toast } from './ui.js?v=2026091416';
+import { $ } from './dom.js?v=2026091417';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091417';
+import * as PB from './persist-backend.js?v=2026091417';
+import * as CFG from './config.js?v=2026091417';
+import { toast } from './ui.js?v=2026091417';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091416';
+export const APP_VERSION = '2026091417';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -720,8 +720,7 @@ export function fullSnapshot() {
     learnings: learnings || {},
     ui: getUIState() || {},
     coach: getCoachLog() || [],
-    cfg: CFG.getCfg(),
-    sttMode: CFG.getSttMode()
+    cfg: CFG.getCfg()
   };
 }
 
@@ -783,14 +782,12 @@ export function importSync(file) {
         const ui = (obj.ui && typeof obj.ui === 'object') ? obj.ui : {};
         const coach = Array.isArray(obj.coach) ? obj.coach : [];
         const cfg = (obj.cfg && typeof obj.cfg === 'object') ? obj.cfg : null;
-        const sttMode = typeof obj.sttMode === 'string' ? obj.sttMode : null;
 
         backupCurrent();                                  // 覆盖前先备份
         setAll(data, lrn);                                // 进度 + 笔记（整份替换，非合并）
         setUIState(ui);                                   // 展开位置 / 模式 / 过滤等会话状态
         setCoachLog(coach);                               // 教练对话（整份替换）
         if (cfg) CFG.replaceCfg(cfg);                     // 模型配置（含 Key）：整份覆盖，不留旧值
-        if (sttMode) CFG.setSttMode(sttMode);             // 语音纠错方式
         clearLegacyLocalStudy();                          // 清掉旧版遗留 localStorage 学习数据，导入文件即唯一基准
         // 确保立刻持久化为最新进度（根治「导入后下次打开被覆盖」）：
         // 后端就绪则立即强推；未就绪（冷启动/刚打开首屏 hydrate 未完成）先唤醒后端再强推，await 保证落盘后才 resolve。
@@ -828,7 +825,6 @@ export function restoreBackup() {
     setUIState(obj.ui || {});
     setCoachLog(Array.isArray(obj.coach) ? obj.coach : []);
     if (obj.cfg) CFG.setCfg(obj.cfg);
-    if (obj.sttMode) CFG.setSttMode(obj.sttMode);
     PB.pushStateNow();
     return true;
   } catch (e) { return false; }
@@ -840,8 +836,7 @@ export function restoreBackup() {
      - progress / learnings：按主题 id 并集；冲突取「时间戳较新」一方；时间相同则已掌握(ok)优先、再本地优先。
      - ui：整体取较新；openDomains/openTopics/openTopicChats 等数组字段做并集去重（不丢展开位置）。
      - coach：按 (role+内容) 去重并集，本地在前、服务器独有追加在后。
-     - cfg / sttMode：按 key 并集，两边都非空时本地优先（你正在操作的这台机器优先），服务器独有 key 保留。
-   无本地服务器（纯线上 / 直接打开文件）时返回 { ok:false, reason:'no-backend' }，由 UI 引导用导出/导入文件。 */
+    无本地服务器（纯线上 / 直接打开文件）时返回 { ok:false, reason:'no-backend' }，由 UI 引导用导出/导入文件。 */
 function _tsOf(rec) {
   if (!rec || typeof rec !== 'object') return 0;
   const t = rec.lastTs || rec.updatedAt || rec.ts || rec.t;
@@ -972,8 +967,7 @@ export async function syncNow() {
     learnings: st.learnings || {},
     ui: st.ui || {},
     coach: Array.isArray(st.coach) ? st.coach : [],
-    cfg: st.cfg || {},
-    sttMode: st.sttMode || ''
+    cfg: st.cfg || {}
   };
 
   const merged = {
@@ -981,8 +975,7 @@ export async function syncNow() {
     learnings: _mergeLearnings(local.learnings, server.learnings),
     ui: _mergeUi(local.ui, server.ui),
     coach: _mergeCoach(local.coach, server.coach),
-    cfg: _mergeCfg(local.cfg, server.cfg),
-    sttMode: local.sttMode || server.sttMode || 'local+ai'
+    cfg: _mergeCfg(local.cfg, server.cfg)
   };
 
   // 应用到内存（各 setter 会触发本机持久化与实时刷新）
@@ -993,7 +986,6 @@ export async function syncNow() {
     setUIState(merged.ui);
     setCoachLog(merged.coach);
     CFG.setCfg(merged.cfg);
-    CFG.setSttMode(merged.sttMode);
   } finally {
     _applyingRemote = false;
   }
