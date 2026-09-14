@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091410">
+<link rel="stylesheet" href="css/styles.css?v=2026091411">
 </head>
 <body>
 <header class="top">
@@ -228,7 +228,7 @@
     <footer>
       本平台由 <code>FDE-Study/CLAUDE.md</code> 生成，结构对齐 <a href="https://github.com/chenran818/CFP-Study" target="_blank" rel="noopener">chenran818/CFP-Study</a> 苏格拉底式陪学方法。<br>
       知识域融合两份认证：<a href="https://www.anthropic.com/learn/certifications" target="_blank" rel="noopener">Anthropic CCAR-F</a>（2026-03）· <a href="https://cloud.tencent.com/announce/detail/2409" target="_blank" rel="noopener">腾讯云 ADP FDE 认证</a>（2026-08-18）。<br>
-      进度存于本机浏览器（localStorage）或本地服务器磁盘（<code>data/state.json</code>，取决于运行方式），均不上传；点顶部「🔄 同步进度」可导出/导入完整同步文件，在线上与本地之间搬运进度（含笔记 / 对话 / 配置）。<br>
+      进度按<b>登录账户隔离</b>存于服务器磁盘（<code>data/users/&lt;uid&gt;/state.json</code>），不上传第三方；点顶部「🔄 同步进度」可导出/导入完整同步文件，在线上与本地之间（或换设备）搬运当前账户的进度（含笔记 / 对话 / 配置）。<br>
       🔊 语音用浏览器原生 Web Speech API（Chrome / Edge 支持最佳）；🤖 在线教练由你的浏览器直连你填的模型 API，Key 仅存本机。
     </footer>
   </div>
@@ -400,7 +400,7 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 
     <div class="sync-oneline" id="syncOneLine">
       <div class="sync-oneline-head">↻ 拉取云端并合并（本机 ⇄ 服务器磁盘，跨设备免重启）</div>
-      <p class="sync-tip sm">检测到服务器时，一键把浏览器 localStorage 与磁盘 <code>data/state.json</code> 做<b>双向对账合并</b>：按记录时间戳较新者胜、数组并集去重、绝不丢数据，合并后立刻写回磁盘。因为磁盘是<b>服务器全局共享</b>的，手机和电脑打开同一地址即自动互通——无需重启。勾选「自动拉取」后每 30 秒静默合并一次，做到无感。</p>
+      <p class="sync-tip sm">检测到服务器时，一键把<b>当前账户</b>的内存进度与服务器磁盘（本账户的 <code>data/users/&lt;uid&gt;/state.json</code>）做<b>双向对账合并</b>：按记录时间戳较新者胜、数组并集去重、绝不丢数据，合并后立刻写回磁盘。进度按<b>登录账户隔离</b>——用同一账户在手机和电脑打开即自动互通，换账户则互不可见（数据安全）。勾选「自动拉取」后每 30 秒静默合并一次，做到无感。</p>
       <div class="row">
         <button class="btn primary" id="syncNowBtn">↻ 拉取云端并合并</button>
         <label class="auto-toggle"><input id="syncAuto" type="checkbox" /> 自动拉取（每30秒）</label>
@@ -445,6 +445,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091410"></script>
+  <script type="module" src="js/app.js?v=2026091411"></script>
 </body>
 </html>
