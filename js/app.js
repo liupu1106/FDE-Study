@@ -1,17 +1,17 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091419';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091419';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091419';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091419';
-import { initSettings, refreshSettings } from './settings.js?v=2026091419';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091419';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091419';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091419';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091419';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091419';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091419';
-import { whoami, login, register, logout } from './auth.js?v=2026091419';
-import { $, $$ } from './dom.js?v=2026091419';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, syncNow, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091420';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091420';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091420';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091420';
+import { initSettings, refreshSettings } from './settings.js?v=2026091420';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091420';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091420';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091420';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091420';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091420';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091420';
+import { whoami, login, register, logout } from './auth.js?v=2026091420';
+import { $, $$ } from './dom.js?v=2026091420';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -64,18 +64,23 @@ $('#syncFile').addEventListener('change', e => {
   if (!f) return;
   importSync(f)
     .then(sum => {
-      renderDomains(); renderStats();
-      restoreSession();            // 接上导入的进度：目标/过滤/模式/展开/对话/自测
-      refreshSettings();           // 刷新设置弹窗（若带入模型配置）
-      refreshInsight();            // 反馈面板立即接上导入后的结果
-      runSynthesisNow();           // 重新生成教练点评（雷达+点评单次合成）
+      // 数据已写入（导入=覆盖）。下面刷新界面；界面刷新出错不回滚导入，单独提示，便于排查真实原因。
+      let refreshErr = null;
+      try {
+        renderDomains(); renderStats();
+        restoreSession();            // 接上导入的进度：目标/过滤/模式/展开/对话/自测
+        refreshSettings();           // 刷新设置弹窗（若带入模型配置）
+        refreshInsight();            // 反馈面板立即接上导入后的结果
+        runSynthesisNow();           // 重新生成教练点评（雷达+点评单次合成）
+      } catch (err) { refreshErr = err; }
       const note = $('#syncNote');
       if (note) { note.textContent = '已同步：进度 ' + sum.progress + ' 条 · 笔记 ' + sum.learnings + ' 条 · 对话 ' + sum.coach + ' 条' + (sum.cfg ? ' · 模型配置已带入' : ''); note.style.display = 'block'; }
       const undo = $('#syncUndo');
       if (undo) undo.style.display = hasBackup() ? 'inline-block' : 'none';
-      toast('同步完成 · 已接上导入的进度继续学');
+      if (refreshErr) toast('导入数据已写入，但界面刷新出错：' + (refreshErr.message || refreshErr) + '（刷新页面即可）');
+      else toast('同步完成 · 已接上导入的进度继续学');
     })
-    .catch(() => toast('导入失败：文件不是合法的同步 JSON'));
+    .catch(err => toast('导入失败：' + (err && err.message ? err.message : '文件不是合法的同步 JSON')));
   e.target.value = '';
 });
 $('#syncUndo').addEventListener('click', () => {
