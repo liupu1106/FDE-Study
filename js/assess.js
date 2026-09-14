@@ -4,13 +4,13 @@
 // 同时生成一句教练点评填充「实时学习反馈」面板的 AI 点评区——这两个输出合并为「一次」LLM 调用，
 // 避免每条消息既评雷达又单独生成点评造成的重复推理（省 token / 省延迟）。
 // 安全策略：只升档、不降档（AI 误判最多是多记了"会"，绝不会把已会标成"不会"）。
-import { DOMAINS, STATUS } from './data.js?v=2026091415';
-import { callLLMStream } from './coach.js?v=2026091415';
-import { callParams, isReady } from './config.js?v=2026091415';
-import { progress, getCoachLog } from './store.js?v=2026091415';
-import { markStatus } from './render.js?v=2026091415';
-import { toast } from './ui.js?v=2026091415';
-import { analyze, setAISummary, setAIPending } from './insight.js?v=2026091415';
+import { DOMAINS, STATUS } from './data.js?v=2026091416';
+import { callLLMStream } from './coach.js?v=2026091416';
+import { callParams, isReady } from './config.js?v=2026091416';
+import { progress, getCoachLog } from './store.js?v=2026091416';
+import { markStatus } from './render.js?v=2026091416';
+import { toast } from './ui.js?v=2026091416';
+import { analyze, setAISummary, setAIPending } from './insight.js?v=2026091416';
 
 const RANK = { todo: 1, mid: 2, ok: 3, unknown: 0 };
 const ALL_TIDS = new Set(DOMAINS.flatMap(d => d.topics.map(t => t.id)));

@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091415';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091415';
-import * as PB from './persist-backend.js?v=2026091415';
-import * as CFG from './config.js?v=2026091415';
-import { toast } from './ui.js?v=2026091415';
+import { $ } from './dom.js?v=2026091416';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091416';
+import * as PB from './persist-backend.js?v=2026091416';
+import * as CFG from './config.js?v=2026091416';
+import { toast } from './ui.js?v=2026091416';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091415';
+export const APP_VERSION = '2026091416';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -59,9 +59,10 @@ export function saveLearnings() { PB.pushState(); notifyData(); }
 let _onData = null;
 let _applyingRemote = false;   // 远端同步合并期间为 true，notifyData 据此跳过 LLM 合成（只刷确定性面板，省 token）
 export function setDataListener(fn) { _onData = (typeof fn === 'function') ? fn : null; }
-// 导入覆盖保护：导入成功(forcePush 落地)后一段时间内，禁止 syncNow 与「服务器旧数据」做并集合并。
-// 否则 forcePush 写服务器的 POST 在飞行中时（Railway scale-to-0 首写常 0.7~2s），auto-sync 定时 tick 读到旧数据
-// 会 Y∪Z 翻倍（导入 20MB + 旧 20MB = 导出 40MB）。窗口内 syncNow 只把导入数据强推回服务器，保证导入=唯一基准。
+// 导入覆盖保护：导入完成（文件即「最新数据」）后一段时间内，禁止 syncNow 与「服务器旧数据」做并集合并。
+// 根因：后端 /api/state 曾限 8MB，20MB 导入的 forcePush 被拒(502)，数据从未落盘、服务器残留旧 20MB；
+// 下一个 auto-sync 把「内存导入数据 Y」∪「服务器旧数据 Z」= 40MB 写回内存，于是导出变 40MB。
+// 现已把后端上限放大到 128MB + 此处窗口无条件打开：导入后 auto-sync 只强推导入数据、不并集，导出即导入原文件大小。
 let _importGuardUntil = 0;
 const IMPORT_MERGE_GUARD_MS = 120000;
 export function notifyData() {
@@ -799,8 +800,10 @@ export function importSync(file) {
           _persisted = await PB.forcePush();
         } catch (e) {}
         if (!_persisted) PB.pushStateNow();               // 兜底：仍未连通则标记 pending，待后端可达自动补推（pushStateNow 已会主动唤醒后端）
-        // 导入已落盘（或已排队补推）：开启合并抑制窗口，避免随后 auto-sync 把服务器旧数据并回（见 _importGuardUntil 说明）
-        if (_persisted) _importGuardUntil = Date.now() + IMPORT_MERGE_GUARD_MS;
+        // 导入文件即「最新数据」：无论 forcePush 是否即时落盘，一律开启合并抑制窗口，
+        // 禁止随后 auto-sync 把「服务器上可能残留的旧数据」并回（否则 20MB 导入 + 旧 20MB = 导出 40MB）。
+        // 窗口内 syncNow 只把导入数据强推回服务器并保留、不做任何并集；窗口过后服务器已是导入数据，后续 Y∪Y=Y 不再翻倍。
+        _importGuardUntil = Date.now() + IMPORT_MERGE_GUARD_MS;
         resolve({
           progress: Object.keys(data).length,
           learnings: Object.keys(lrn).length,

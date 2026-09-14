@@ -233,7 +233,9 @@ const server = http.createServer(async (req, res) => {
       let tooBig = false;
       req.on('data', c => {
         body += c;
-        if (body.length > 8 * 1024 * 1024) { tooBig = true; req.destroy(); } // 上限 8MB，防滥用
+        // 上限 128MB：同步文件（进度+笔记+苏格拉底对话+在线教练对话）可含数十 MB 内容，
+        // 原先 8MB 会导致 20MB 导入被拒(502)、旧数据残留在服务器被 auto-sync 并集翻倍(导出 40MB)。
+        if (body.length > 128 * 1024 * 1024) { tooBig = true; req.destroy(); }
       });
       req.on('end', async () => {
         if (tooBig) { sendJSON(res, 413, { ok: false, error: 'payload too large' }); return; }
