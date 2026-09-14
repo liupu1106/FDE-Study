@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091426';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091426';
-import * as PB from './persist-backend.js?v=2026091426';
-import * as CFG from './config.js?v=2026091426';
-import { toast } from './ui.js?v=2026091426';
+import { $ } from './dom.js?v=2026091427';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091427';
+import * as PB from './persist-backend.js?v=2026091427';
+import * as CFG from './config.js?v=2026091427';
+import { toast } from './ui.js?v=2026091427';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091426';
+export const APP_VERSION = '2026091427';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -700,7 +700,7 @@ export function initBackendHydrate() {
   if (st.progress && typeof st.progress === 'object') { progress = st.progress; changed = true; }
   if (st.learnings && typeof st.learnings === 'object') { learnings = st.learnings; changed = true; }
   if (st.ui && typeof st.ui === 'object') { uiState = st.ui; changed = true; }
-  if (Array.isArray(st.coach)) { coachLog = _mergeCoach([], st.coach); changed = true; }
+  if (Array.isArray(st.coach)) { coachLog = _mergeCoach(st.coach); changed = true; }
   if (changed) {
     PB.pushState();
     // 水合时已把历史膨胀数据折叠为干净状态，立即强推回服务器磁盘，
@@ -800,7 +800,7 @@ export function importSync(file) {
         const lrn = (obj.learnings && typeof obj.learnings === 'object') ? obj.learnings : {};
         const ui = (obj.ui && typeof obj.ui === 'object') ? obj.ui : {};
         const coachRaw = Array.isArray(obj.coach) ? obj.coach : [];
-        const coach = _mergeCoach([], coachRaw);          // 导入即折叠一次（历史膨胀数据压回干净状态）
+        const coach = _mergeCoach(coachRaw);              // 导入即折叠一次（历史膨胀数据压回干净状态）
         const cfg = (obj.cfg && typeof obj.cfg === 'object') ? obj.cfg : null;
 
         backupCurrent();                                  // 覆盖前先备份
