@@ -1,9 +1,9 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091420';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091420';
-import * as PB from './persist-backend.js?v=2026091420';
-import * as CFG from './config.js?v=2026091420';
-import { toast } from './ui.js?v=2026091420';
+import { $ } from './dom.js?v=2026091421';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091421';
+import * as PB from './persist-backend.js?v=2026091421';
+import * as CFG from './config.js?v=2026091421';
+import { toast } from './ui.js?v=2026091421';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
@@ -401,12 +401,19 @@ let _coachVer = 0;
 function _bumpCoach() { _coachVer++; }
 export function getCoachLog() { return coachLog; }
 export function appendCoach(role, text) {
-  // 同前缀防膨胀：流式/循环误触发时，连续两条「同角色 + 前 60 字相同」视为重复，丢弃后者。
-  // 这是 2026-09-14 教练对话爆炸（17591 条 assistant 回复仅对应 90 条提问、96.99% 共享相同前缀）的根因修复——
-  // 正常一轮对话只会产生一条 assistant 回复，连续同前缀的 assistant 必然是上一轮的残留/重复写入。
-  if (role === 'a' || role === 'u') {
+  // 防膨胀（2026-09-14 教练对话爆炸根因修复的加固版）：
+  //  - 助手回复（'a'）：最近 30 条内若已有「同前 60 字」的回复，视为循环/交错产生的重复，丢弃。
+  //    不只在「连续」时拦截——历史膨胀常因其它消息插入而交错排列，仅比上一条会漏网。
+  //  - 用户提问（'u'）：仅在「与上一条连续且前 60 字相同」时丢弃（保留语义上不同的相近提问）。
+  const s = (text || '');
+  if (role === 'a') {
+    for (let i = Math.max(0, coachLog.length - 30); i < coachLog.length; i++) {
+      const m = coachLog[i];
+      if (m.role === 'a' && (m.x || '').slice(0, 60) === s.slice(0, 60)) return;
+    }
+  } else if (role === 'u') {
     const last = coachLog[coachLog.length - 1];
-    if (last && last.role === role && (last.x || '').slice(0, 60) === (text || '').slice(0, 60)) return;
+    if (last && last.role === 'u' && (last.x || '').slice(0, 60) === s.slice(0, 60)) return;
   }
   coachLog.push({ t: new Date().toISOString(), role, x: text });
   _bumpCoach();
@@ -726,7 +733,9 @@ export function fullSnapshot() {
     progress: progress || {},
     learnings: learnings || {},
     ui: getUIState() || {},
-    coach: getCoachLog() || [],
+    // 导出 / 落盘前先折叠：即使内存里因任何原因残留膨胀，同步文件与服务器磁盘也永远是干净的，
+    // 从根上杜绝「导出的进度又出现重复」（上次只修了写入与合并，漏了导出/水合两处出口）。
+    coach: _mergeCoach([], getCoachLog() || []),
     cfg: CFG.getCfg()
   };
 }
