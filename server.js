@@ -216,6 +216,8 @@ const server = http.createServer(async (req, res) => {
         try {
           const obj = JSON.parse(body);
           if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('not an object');
+          // 防御：丢弃已移除功能遗留的顶层字段（sttMode 来自语音识别），保证持久化文件干净、不再回流到导出/同步结构。
+          if ('sttMode' in obj) delete obj.sttMode;
           await writeUserState(uid, obj);
           sendJSON(res, 200, { ok: true });
         } catch (e) {

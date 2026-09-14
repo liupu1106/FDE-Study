@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091418';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091418';
-import * as PB from './persist-backend.js?v=2026091418';
-import * as CFG from './config.js?v=2026091418';
-import { toast } from './ui.js?v=2026091418';
+import { $ } from './dom.js?v=2026091419';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091419';
+import * as PB from './persist-backend.js?v=2026091419';
+import * as CFG from './config.js?v=2026091419';
+import { toast } from './ui.js?v=2026091419';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091418';
+export const APP_VERSION = '2026091419';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -784,6 +784,10 @@ export function importSync(file) {
       try {
         const obj = JSON.parse(r.result);
         if (!obj || typeof obj !== 'object') throw new Error('结构不合法');
+        // 清掉遗留顶层字段（如 sttMode，来自已移除的语音识别功能），避免老文件导入后污染导出/同步结构。
+        // 仅放开白名单字段（meta 仅校验用，不被写入内存）；其余顶层键一律丢弃，保证导出结构干净。
+        const LEGACY_TOP_KEYS = ['sttMode'];
+        for (const k of LEGACY_TOP_KEYS) if (k in obj) delete obj[k];
         const data = (obj.progress && typeof obj.progress === 'object') ? obj.progress : {};
         const lrn = (obj.learnings && typeof obj.learnings === 'object') ? obj.learnings : {};
         const ui = (obj.ui && typeof obj.ui === 'object') ? obj.ui : {};

@@ -1,7 +1,7 @@
 // ====== diagrams.js · 关键机制 SVG 动态绘制 ======
-import { $ } from './dom.js?v=2026091418';
-import { DOMAINS, RELATED } from './data.js?v=2026091418';
-import { progress } from './store.js?v=2026091418';
+import { $ } from './dom.js?v=2026091419';
+import { DOMAINS, RELATED } from './data.js?v=2026091419';
+import { progress } from './store.js?v=2026091419';
 
 // 生产影响环节点（Discover → Frame → Build → Govern → Operate → Compound）
 export function renderImpactRing() {
