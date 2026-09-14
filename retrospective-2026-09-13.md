@@ -1,3 +1,5 @@
+> 📌 **历史快照（2026-09-13）**：本文记录的「房间名式 `/api/cloud` 云端同步」「localStorage 持久化」等属当时方案，已被后续**多账户鉴权 + 按用户隔离**的 server.js（Railway）方案取代；`/api/cloud` 房间名模型已移除。当前架构以 README.md / handover.md 为准。
+
 # FDE-Study 跨设备同步 · 复盘简报
 
 > 时间：2026-09-13 | 范围：同步方案选型 → 路线②落地失败 → 路线B（Railway 自托管）落地 → 推 GitHub

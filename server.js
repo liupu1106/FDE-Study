@@ -9,13 +9,16 @@
  *
  * 作用：
  *   1) 托管本目录的静态文件（index.html / js / css ...）。
- *   2) GET  /api/state  → 返回已保存的进度（data/state.json），没有则返回 {}。
- *   3) POST /api/state  → 把前端发来的全量状态原子写入 data/state.json。
+ *   2) 账户鉴权：/api/auth/register|login|logout|me（scrypt 哈希密码 + HMAC 签名 httpOnly cookie 会话，sessionVer 支持无状态登出）。
+ *   3) GET  /api/state  → 按当前登录用户返回其进度 data/users/<uid>/state.json，未登录返回 401。
+ *   4) POST /api/state  → 把前端发来的全量状态原子写入当前用户的 data/users/<uid>/state.json（tmp+rename 防损坏）。
+ *   5) POST /api/asr    → 浏览器录音代理到 DashScope 异步转写（需登录）。
  *
- * 这样「关闭/重启服务器」「关机/重启电脑」「清空浏览器缓存」都不会丢进度，
- * 因为进度是服务器的磁盘文件，而不是浏览器的内存/缓存。
+ * 多账户隔离：每个账户进度独立存于 data/users/<uid>/state.json，互不可见；
+ * 模型 Key / Base / Model 等配置仅存浏览器 localStorage，绝不经过本服务（隐私隔离）。
+ * 进度落服务器磁盘，因此「重启服务器」「重启电脑」「清空浏览器缓存」都不会丢进度。
  *
- * 注意：这是本机服务，仅供你自己本地使用；不要长期暴露在公网。
+ * 已部署：Railway（零依赖，自动从 GitHub master 重部署），公网可用但所有读写操作均要求登录鉴权。
  */
 'use strict';
 const http = require('node:http');
