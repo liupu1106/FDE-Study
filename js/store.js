@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091424';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091424';
-import * as PB from './persist-backend.js?v=2026091424';
-import * as CFG from './config.js?v=2026091424';
-import { toast } from './ui.js?v=2026091424';
+import { $ } from './dom.js?v=2026091425';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091425';
+import * as PB from './persist-backend.js?v=2026091425';
+import * as CFG from './config.js?v=2026091425';
+import { toast } from './ui.js?v=2026091425';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091424';
+export const APP_VERSION = '2026091425';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -401,15 +401,13 @@ let _coachVer = 0;
 function _bumpCoach() { _coachVer++; }
 export function getCoachLog() { return coachLog; }
 export function appendCoach(role, text) {
-  // 精确去重（2026-09-14 教练对话爆炸根因修复的加固版）：
-  // 若 (role + 全文) 已存在于对话中，视为重复写入（重发/循环/交错触发），直接丢弃。
-  // 使用「全文精确匹配」而非「前 60 字前缀」——后者曾误删不同问题的真实回复（实测 89 条真实回复有 19 条
-  // 与其它问题回复前 60 字相同），精确匹配则永不误删（真实回复文本各不相同）。这挡住任何逐字重复的循环膨胀。
+  // 写入即保留：每条用户提问(u)与每条助手回复(a)都真实追加，不做全局去重——
+  // 用户重复追问、模型返回相似文本都是合法内容，丢了会让对话错位、最近的问答消失（窗口错乱）。
+  // 唯一的安全网：仅当本条与「紧邻的上一条」逐字相同才丢弃（防真·重复发送的双击/acc 串），
+  // 不影响任何跨位置的合法重复（用户隔几轮再问同一问题仍会保留）。
   const s = text || '';
-  for (let i = 0; i < coachLog.length; i++) {
-    const m = coachLog[i];
-    if (m.role === role && (m.x || '') === s) return;
-  }
+  const last = coachLog[coachLog.length - 1];
+  if (last && last.role === role && (last.x || '') === s) return;
   coachLog.push({ t: new Date().toISOString(), role, x: text });
   _bumpCoach();
   PB.pushState();   // 仅落后端
@@ -945,37 +943,21 @@ function _mergeUi(local, server) {
   return merged;
 }
 function _mergeCoach(local, server) {
-  // 根因修复（加固版）：教练对话的语义不变量是「每问一答」——一个用户问题(u)之后紧跟且只紧跟一条助手回复(a)。
-  // 历史上某次循环曾对同一问题狂刷成千上万条助手回复，导致「导出进度 96.99% 共享相同前缀」、文件膨胀到上百 MB。
-  // 旧实现只在「同前缀」时折叠，若循环产出「不同前缀」的回复（每次开头不同），旧折叠无效、膨胀残留服务器磁盘，
-  // 每次导出都原样带回（这正是「又重复」的真因：_mergeCoach 只折同前缀型，折不掉不同前缀循环型）。
-  // 这里改为按「用户问题段」规范化：每段(相邻两个 u 之间)保留全部 u、a 只保留最后一条，且对同内容做精确去重，
-  // 从而无论循环产出同前缀还是不同前缀的回复，都能被压回「每问一答」，且绝不误删正常对话
-  // （正常对话本就每问恰好一条 a，不存在多答，故保留最后一条 = 原样）。仅在 hydrate/import 入口运行一次
-  // （去重后保存），不在每次导出/同步时重算（省算力，符合「去重后保存、去重后同步」）。
-  const seen = new Set(), out = [];
+  // 规范化目标：把历史上「一个用户问题(u)后狂刷成千上万条助手回复(a)」的膨胀压回「每问一答」。
+  // 做法：保留全部 u（每个用户提问都是真实发生、都应展示）；每个问题段内只保留最后一条 a。
+  // 关键：不做全文全局去重——正常对话里用户会重复提问、模型会返回相似文本，那都是合法内容，
+  // 绝不能丢掉（否则回答与对应问题错位、最近的问答消失，表现为窗口错乱）。即使历史上循环产出的
+  // a 文本各不相同（不同前缀），「每段只留最后一条 a」也能把它压回一条，从而收敛膨胀。
+  // 仅在 hydrate/import 入口运行一次（去重后保存），不在每次导出/同步时重算（省算力）。
+  const out = [];
   let pendingA = null;                       // 当前问题段内待保留的最后一条 a
-  const flushA = () => {
-    if (pendingA) {
-      const k = 'a|' + (pendingA.x || '');
-      if (!seen.has(k)) { seen.add(k); out.push(pendingA); }
-      pendingA = null;
-    }
-  };
+  const flushA = () => { if (pendingA) { out.push(pendingA); pendingA = null; } };
   const push = arr => {
     for (const m of (arr || [])) {
       if (!m || typeof m !== 'object') continue;
-      if (m.role === 'u') {
-        flushA();                            // 收尾上一段的 a
-        const k = 'u|' + (m.x || '');
-        if (!seen.has(k)) { seen.add(k); out.push(m); }   // 不同问题全保留；同内容 u 也去重
-      } else if (m.role === 'a') {
-        const k = 'a|' + (m.x || '');
-        if (seen.has(k)) continue;          // 精确去重：同内容 a 直接丢弃（挡住逐字重复循环）
-        pendingA = m;                        // 覆盖为当前段最后一条 a（压回「每问一答」）
-      } else {
-        out.push(m);                         // 其它角色原样保留
-      }
+      if (m.role === 'u') { flushA(); out.push(m); }   // 保留所有用户提问（含重复追问）
+      else if (m.role === 'a') { pendingA = m; }        // 覆盖为当前段最后一条 a（压回「每问一答」）
+      else { out.push(m); }                             // 其它角色原样保留
     }
   };
   push(local); push(server);
