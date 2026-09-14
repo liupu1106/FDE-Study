@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091417';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091417';
-import * as PB from './persist-backend.js?v=2026091417';
-import * as CFG from './config.js?v=2026091417';
-import { toast } from './ui.js?v=2026091417';
+import { $ } from './dom.js?v=2026091418';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091418';
+import * as PB from './persist-backend.js?v=2026091418';
+import * as CFG from './config.js?v=2026091418';
+import { toast } from './ui.js?v=2026091418';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091417';
+export const APP_VERSION = '2026091418';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -401,6 +401,13 @@ let _coachVer = 0;
 function _bumpCoach() { _coachVer++; }
 export function getCoachLog() { return coachLog; }
 export function appendCoach(role, text) {
+  // 同前缀防膨胀：流式/循环误触发时，连续两条「同角色 + 前 60 字相同」视为重复，丢弃后者。
+  // 这是 2026-09-14 教练对话爆炸（17591 条 assistant 回复仅对应 90 条提问、96.99% 共享相同前缀）的根因修复——
+  // 正常一轮对话只会产生一条 assistant 回复，连续同前缀的 assistant 必然是上一轮的残留/重复写入。
+  if (role === 'a' || role === 'u') {
+    const last = coachLog[coachLog.length - 1];
+    if (last && last.role === role && (last.x || '').slice(0, 60) === (text || '').slice(0, 60)) return;
+  }
   coachLog.push({ t: new Date().toISOString(), role, x: text });
   _bumpCoach();
   PB.pushState();   // 仅落后端
@@ -917,8 +924,30 @@ function _mergeUi(local, server) {
   return merged;
 }
 function _mergeCoach(local, server) {
+  // 根因修复：① 去重键加入时间戳 t（原来只按 role+x，导致全文不同但前缀相同的重复回复无法折叠，
+  //    历史上某次循环对少量真实问题生成了成千上万条近乎相同的助手回复，被每次自动同步原样持久化，
+  //    导出文件因此膨胀到 96.99% 消息共享相同前缀）；② 对助手回复再做「前 60 字相同即折叠」，
+  //    挡住任何残留的批量重复，避免膨胀数据在同步时被重新注入内存。
   const seen = new Set(), out = [];
-  const push = arr => { for (const m of (arr || [])) { const k = (m.role || '') + '|' + (m.x || ''); if (!seen.has(k)) { seen.add(k); out.push(m); } } };
+  // 前缀折叠按「前序用户问题」隔离：同一问题下前缀相同的助手回复只留第一条，
+  // 既能挡住历史上某次循环产生的成千上万条前缀重复膨胀，又不会误删不同问题的真实回复
+  // （实测 89 条真实回复中有 19 条与其他问题回复前 60 字相同，全局折叠会误删，故必须按问题隔离）。
+  const seenAPrefix = new Set();
+  let lastU = '';
+  const push = arr => {
+    for (const m of (arr || [])) {
+      const k = (m.role || '') + '|' + (m.x || '') + '|' + (m.t || '');
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (m.role === 'u') lastU = (m.x || '').slice(0, 80);
+      else if (m.role === 'a') {
+        const pk = lastU + ' ' + (m.x || '').slice(0, 60);
+        if (seenAPrefix.has(pk)) continue;   // 同一问题下前缀相同的助手回复只留第一条，折叠前缀级膨胀
+        seenAPrefix.add(pk);
+      }
+      out.push(m);
+    }
+  };
   push(local); push(server);
   return out;
 }

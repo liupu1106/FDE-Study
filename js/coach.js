@@ -1,12 +1,12 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091417';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091417';
-import { callParams, isReady } from './config.js?v=2026091417';
-import { COACH_SYS } from './data.js?v=2026091417';
-import { scheduleSynthesis } from './assess.js?v=2026091417';
-import { analyze, learnerContext } from './insight.js?v=2026091417';
-import { $, $$ } from './dom.js?v=2026091417';
+import { toast, showExportModal } from './ui.js?v=2026091418';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091418';
+import { callParams, isReady } from './config.js?v=2026091418';
+import { COACH_SYS } from './data.js?v=2026091418';
+import { scheduleSynthesis } from './assess.js?v=2026091418';
+import { analyze, learnerContext } from './insight.js?v=2026091418';
+import { $, $$ } from './dom.js?v=2026091418';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -86,6 +86,9 @@ function pushMsg(role, text) {
 }
 
 async function coachSend() {
+  // 防重入：上一条还在流式回复时，忽略新的发送（曾因循环/误触发导致一轮对话被重复发送，
+  // 进而在教练对话里产生成千上万条近乎相同的助手回复）。
+  if (coachCtrl) { toast('上一条还在回复，请稍候'); return; }
   const c = callParams();                       // 全局配置（与自学模式 / 自测深聊共用）
   const text = $('#coachText').value.trim();
   if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
