@@ -423,4 +423,13 @@ server.listen(PORT, () => {
   console.log('  ➜  进度按用户隔离保存在  ' + path.join(DATA_DIR, 'users', '<uid>', 'state.json'));
   console.log('  ➜  关闭/重启服务器、关机重启电脑都不会丢进度（数据在磁盘文件里）');
   console.log('  ➜  建议仅可信人员使用；暴露公网请确保域名 HTTPS + 强密码。Ctrl+C 停止。');
+  // 持久化自检：Railway 默认临时磁盘，每次部署/重启会清空 data/（含 per-user state.json 与会话密钥）→ 用户被登出+进度丢失。
+  // 挂持久卷后 RAILWAY_VOLUME_MOUNT_PATH 自动注入，DATA_DIR 落到卷内即可跨部署保留。此告警用于一眼看出是否漏挂卷。
+  if (VOL) {
+    console.log('  ✅ [storage] 持久卷已挂载：' + DATA_DIR + '（跨重启/部署保留，用户进度与会话不丢）');
+  } else {
+    console.warn('  ⚠️  [storage] 未挂载 Railway 持久卷（RAILWAY_VOLUME_MOUNT_PATH 未设置）→ data/ 在临时磁盘上，'
+      + '每次部署/重启都会清空：用户进度(data/users/<uid>/state.json)与会话密钥(data/.session_secret)将全部丢失、用户会被强制登出！'
+      + '请在 Railway 控制台为本服务挂一个 Volume（挂载路径建议 /data），挂载后本服务会自动把数据写入卷内。');
+  }
 });
