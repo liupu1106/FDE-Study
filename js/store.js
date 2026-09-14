@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091422';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091422';
-import * as PB from './persist-backend.js?v=2026091422';
-import * as CFG from './config.js?v=2026091422';
-import { toast } from './ui.js?v=2026091422';
+import { $ } from './dom.js?v=2026091423';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091423';
+import * as PB from './persist-backend.js?v=2026091423';
+import * as CFG from './config.js?v=2026091423';
+import { toast } from './ui.js?v=2026091423';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091420';
+export const APP_VERSION = '2026091423';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -702,9 +702,10 @@ export function applyTheme(t) {
 }
 export function getTheme() { return localStorage.getItem('fde-theme') || 'light'; }
 
-/* ---------- 后端水合：用后端（per-user 磁盘）状态覆盖内存 ----------
-   多账户 + 可靠后端前提下，后端是唯一真相源（single source of truth），
-   不再与 localStorage 双写/比较，从根本上消除「localStorage 与后端冲突导致合并不准」。 */
+/* ---------- 后端水合：用挂载盘（per-user 磁盘）状态覆盖内存 ----------
+   【挂载盘唯一数据源】后端磁盘是进度的唯一真相源；内存只是镜像，所有变更经 PB.pushState 落盘，
+   localStorage 不持有任何进度/配置数据（cfg 也只落磁盘，见 config.js）。水合 = 用磁盘真值刷新内存镜像，
+   从根本上消除「浏览器 localStorage 与后端冲突导致重复/覆盖错乱」的多数据源问题。 */
 export function initBackendHydrate() {
   const st = PB.getBackendState();
   if (!st) return false;
@@ -763,7 +764,9 @@ export function exportSync() {
   return { name, text };
 }
 
-// 备份当前状态（导入覆盖前调用，便于撤销）
+// 导入撤销备份：这是「挂载盘唯一数据源」原则下唯一 intentional 的例外——它是用户主动触发（导入覆盖前）
+// 的撤销安全网（类似回收站），正常 load/sync/编辑流程从不读取它。因导入会立即 forcePush 覆盖磁盘，
+// 撤销需一份导入前快照；该快照仅存浏览器 localStorage，绝不参与日常同步/合并，不会成为第二数据源。
 export function backupCurrent() {
   try {
     localStorage.setItem(BACKUP_KEY, JSON.stringify({ ts: new Date().toISOString(), ...fullSnapshot() }));

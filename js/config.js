@@ -1,13 +1,14 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
-// 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
-// 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091422';
-import * as PB from './persist-backend.js?v=2026091422';
+// 【挂载盘唯一数据源】配置（含 API Key）属于「进度」的一部分，只持久化到后端磁盘：
+// registerProvider 已注册 cfg，每次 setCfg/replaceCfg/resetCfg 经 PB.pushState 写入
+// data/users/<uid>/state.json 的 cfg 字段。浏览器里不再写 localStorage，避免并存第二份 cfg
+// 与磁盘冲突。模块加载仅取默认值；boot 探测到后端后由 initBackendHydrate 用磁盘真值覆盖内存。
+import { VENDORS, COACH_SYS } from './data.js?v=2026091423';
+import * as PB from './persist-backend.js?v=2026091423';
 
 // 注册到后端持久化层：模型配置随进度一起落盘
 PB.registerProvider(() => ({ cfg }));
 
-const KEY = 'fde-llm-cfg-v1';
 const DEFAULT_VENDOR = 'deepseek';
 
 function defaults() {
@@ -23,12 +24,8 @@ function defaults() {
   };
 }
 
-let cfg = load();
-function load() {
-  try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {}); }
-  catch (e) { return defaults(); }
-}
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+// 模块加载仅取默认值（不读 localStorage）。boot 探测到后端后 initBackendHydrate 用磁盘真值覆盖内存。
+let cfg = defaults();
 
 // 读配置（返回副本，避免外部直接改内部状态）
 export function getCfg() { return Object.assign({}, cfg); }
@@ -36,22 +33,20 @@ export function getCfg() { return Object.assign({}, cfg); }
 // 增量更新并持久化
 export function setCfg(patch) {
   cfg = Object.assign(cfg, patch || {});
-  persist();
-  PB.pushState();
+  PB.pushState();   // cfg 仅落后端磁盘（挂载盘唯一数据源），不再写 localStorage
   return getCfg();
 }
 
 // 整份替换（导入同步文件用）：以导入文件为唯一基准，完全覆盖当前配置、不留旧值。
 // 以 defaults() 为基底再并入导入对象，保证缺字段时回落默认值而非 undefined；
-// 导入对象里多出的未知字段也一并保留。导入后 persist() 同步覆盖 localStorage 与后端落盘。
+// 导入对象里多出的未知字段也一并保留。导入后仅落后端磁盘落盘（不再写 localStorage）。
 export function replaceCfg(obj) {
   cfg = Object.assign(defaults(), (obj && typeof obj === 'object') ? obj : {});
-  persist();
-  PB.pushState();
+  PB.pushState();   // cfg 仅落后端磁盘；不再写 localStorage
   return getCfg();
 }
 
-export function resetCfg() { cfg = defaults(); persist(); PB.pushState(); return getCfg(); }
+export function resetCfg() { cfg = defaults(); PB.pushState(); return getCfg(); }
 
 // 是否具备调用条件（Key / Base / Model 齐全）
 export function isReady() { return !!(cfg.key && cfg.base && cfg.model); }
@@ -114,11 +109,10 @@ export function applyConfigFile(obj) {
   return getCfg();
 }
 
-/* ---------- 后端水合：用本地服务器磁盘的配置覆盖内存 + localStorage（后端优先） ---------- */
+/* ---------- 后端水合：用挂载盘（本地服务器磁盘）的配置覆盖内存；磁盘是唯一真相源 ---------- */
 export function initBackendHydrate() {
   const st = PB.getBackendState();
   if (!st || !st.cfg || typeof st.cfg !== 'object') return false;
-  cfg = Object.assign(defaults(), st.cfg);
-  persist();
+  cfg = Object.assign(defaults(), st.cfg);   // 磁盘真值覆盖内存；不回写 localStorage（避免第二份数据源）
   return true;
 }
