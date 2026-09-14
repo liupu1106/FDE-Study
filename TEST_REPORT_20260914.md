@@ -3,8 +3,8 @@
 - **测试日期**：2026-09-14
 - **部署环境**：Railway（Tencent 云... 实为 Railway CloudRun 等价托管）
 - **线上地址**：https://fde-study-production.up.railway.app
-- **已部署版本戳**：`?v=2026091386`（即 commit `0d99db8`，已推送到 GitHub master 触发自动重部署）
-- **测试方法**：真实端到端 curl 调用线上 API + 已部署前端静态资源核查 + 关键源码逻辑复核（非本地假测）
+- **已部署版本戳**：`?v=2026091410`（即 commit `15680a7`，含在线教练无回复根因修复）；此前验证版本为 `?v=2026091386`（commit `0d99db8`）
+- **测试方法**：真实端到端 curl 调用线上 API + 已部署前端静态资源核查 + 关键源码逻辑复核 + 运行时 ReferenceError 复现（非本地假测）
 
 ---
 
@@ -22,7 +22,7 @@
 | 重复注册防护 | ✅ 通过 | 同名注册返回 409 |
 | 静态模块图加载 | ✅ 通过 | 18 个 JS 模块全部 200，无 404 阻断 |
 | 移动端教练响应式 UI | ✅ 通过 | 已部署（`@media(max-width:820px)` + 折叠 + sticky） |
-| 在线教练 LLM 流式回复 | ⚠️ 代码已验证，待你最终确认 | 需你浏览器内配置 Key 后实测（见第三节说明） |
+| 在线教练 LLM 流式回复 | ✅ 根因已定位并修复上线 | 原 `_lcVersion` 未声明致 ESM 抛 `ReferenceError`，已声明 + 加固；待你用 Key 最终确认（见第三节） |
 
 **总体结论**：此前反复出现的「zlib 崩溃 / 导入被覆盖 / 加载慢 / 教练无回复」根因是**修复代码一直未成功推送到 GitHub、Railway 仍跑着缺 zlib 的旧版**。本次已将全部修复（v2026091381–1386）推送并确认线上已生效。后端所有功能经真实调用验证可用；前端加载提速与移动端优化代码已确认部署。仅「教练实际 LLM 流式回复」需你在浏览器用自己 Key 做最后一步人工确认。
 
@@ -117,22 +117,32 @@
 
 ---
 
-## 三、关于「在线教练输入无回复」的说明
+## 三、关于「在线教练输入无回复」——根因已定位并修复上线
 
-**根因定位**：此前报「输入无回复」时，Railway 跑的是**未部署的旧版**（缺 zlib + 旧前端），前端模块可能未正确加载或 coach 逻辑为旧版，导致按钮无监听/无响应。本次新前端（v2026091386）已确认上线，且 coach 相关代码经复核无误：
+**真实根因（非上下文过大 / 非未同步 / 非大模型不生效）**：`js/insight.js` 中学习者画像函数 `learnerContext()` 引用了变量 `_lcVersion`（用于自增 + 供 `getLearnerContextVersion()` 读取），但**该变量从未用 `let/const/var` 声明**。ESM 默认严格模式，给未声明变量自增 `_lcVersion++` 必抛 `ReferenceError: _lcVersion is not defined`。
 
-- `js/coach.js` 中 `callLLMStream`（L19–64）正确构造 OpenAI / Anthropic 流式请求并解析 SSE、实时回调 `onDelta`；
-- `coachSend`（L89–118）逻辑完整：校验 `isReady()` → 显示用户气泡 → 调用 LLM → `onDelta` 实时填充助手气泡 → 失败时在气泡内显示 `errMsg`（含 CORS 提示），**不会静默无响应**；
-- 全部 18 个 JS 文件 `node --check` 语法校验通过，模块图线上可加载。
+致命链条：
+1. `coachSend`（`js/coach.js`）在调用 LLM **之前**先 `appendCoach('u', text)`（追加教练记录）；
+2. 而 `learnerContext()` 的缓存签名 `_lcSignature()` 依赖 `getCoachLog().length`——每发一条消息签名就变，缓存必失效，从而每次都走到抛错的 `_lcVersion++`；
+3. `coachSend` 调用 `learnerContext()` 的那一行处于 `try` 块**之外**，异常无人捕获 → 异步函数静默 reject；
+4. 结果：用户气泡已显示，但**助手气泡从未创建、LLM 从未被调用** → 表现为「发问题无回复」，且「同步进度后」必然触发（同步让画像数据非空、首调必走抛错路径）。
 
-**为何不能在此 headless 验证 LLM 实际回复**：教练模块直连**你自己的大模型 API**（浏览器端 fetch，Key/Base/Model 在你本地配置），不经过 FDE 后端。没有你的 Key 与浏览器环境无法发起真实流式调用。
+**运行时复现证据**（用 Node ESM 复刻同款模式）：
+- 旧版模式：`ReferenceError: _lcVersion is not defined`
+- 修复版模式：正常返回，`_lcVersion = 1`
 
-**请你做最后一步确认**：
-1. 打开 https://fde-study-production.up.railway.app 并登录；
-2. 点右上角「⚙️ 模型设置」填好 Key / Base / Model（若未填，发送时会弹「请先点…填好 Key」提示，这是正常提示而非无回复）；
-3. 在教练框输入一句话发送。
-- 正常：助手气泡实时出现流式文字；
-- 若仍异常：气泡内会显示具体错误（如 CORS / HTTP 4xx / 5xx），把那段文字发我即可精准定位。
+**修复（commit `15680a7`，已推送并确认线上生效）**：
+1. `js/insight.js`：补声明 `let _lcCacheSig = null, _lcCacheVal = null, _lcVersion = 0;` —— 从根上消除 `ReferenceError`；
+2. `js/coach.js`：把 `learnerContext()` 调用包进 `try/catch`，失败时降级用基础系统提示继续对话，并 `console.warn` 记录 —— 即便将来画像构建再出任何错，教练也绝不会再「无回复」（最坏只是少了自适应画像、对话照常）；
+3. 全量 `?v=` 版本戳 1386 → 1410，强制浏览器拉取新模块；19 个 JS 文件 `node --check` 全通过。
+
+**线上已确认**：部署的 `insight.js` 含 `_lcVersion = 0` 声明、`coach.js` 含降级 `try/catch`、首页版本戳 `v=2026091410`。
+
+**仍需你做最后一步**（我无法 headless 发起你私有 Key 的真实 LLM 调用）：
+1. 打开 https://fde-study-production.up.railway.app 并登录（务必**硬刷新** Ctrl/Cmd+Shift+R 拉取 v=2026091410 新模块）；
+2. 右上角「⚙️ 模型设置」填好 Key / Base / Model；
+3. 在教练框发一句话 → 正常应实时出流式文字。
+   - 若仍异常：现在气泡内**一定**会显示具体错误（CORS / HTTP 4xx 5xx / 余额不足等），把那段文案发我即可精准定位——不会再是静默无回复。
 
 ---
 
@@ -146,7 +156,7 @@
 
 ---
 
-## 五、本次部署包含的全部修复（v2026091381–1386）
+## 五、本次部署包含的全部修复（v2026091381–1410）
 
 | 版本 | 修复内容 |
 |------|----------|
@@ -156,5 +166,6 @@
 | 2026091384 | 导入/恢复同步文件后下次打开被覆盖：新增 `pushStateNow`+后端 ready 兜底 |
 | 2026091385 | 在线教练移动端优化（甲+乙）：分页懒加载 + 顶部折叠 + 响应式 |
 | 2026091386 | 根治导入不即时持久化：`importSync` 唤醒后端 + `forcePush` 保证落盘；补推 pending 快照 |
+| 2026091410 | **修复在线教练全程无回复**：`insight.js` 的 `_lcVersion` 未声明致 ESM 抛 `ReferenceError`、`coachSend` 在 try 外调用静默中止；补声明 + `coachSend` 包 `try/catch` 降级基础系统提示；全量 bump `?v=1410` |
 
-所有改动已 `git push` 到 GitHub master，Railway 已自动重部署并完成上述验证。
+所有改动已 `git push` 到 GitHub master（最新 commit `15680a7`），Railway 已自动重部署并完成上述验证。
