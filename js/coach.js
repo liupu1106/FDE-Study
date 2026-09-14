@@ -1,13 +1,13 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091386';
-import { startSTT } from './voice.js?v=2026091386';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091386';
-import { callParams, isReady } from './config.js?v=2026091386';
-import { COACH_SYS } from './data.js?v=2026091386';
-import { scheduleSynthesis } from './assess.js?v=2026091386';
-import { analyze, learnerContext } from './insight.js?v=2026091386';
-import { $, $$ } from './dom.js?v=2026091386';
+import { toast, showExportModal } from './ui.js?v=2026091410';
+import { startSTT } from './voice.js?v=2026091410';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091410';
+import { callParams, isReady } from './config.js?v=2026091410';
+import { COACH_SYS } from './data.js?v=2026091410';
+import { scheduleSynthesis } from './assess.js?v=2026091410';
+import { analyze, learnerContext } from './insight.js?v=2026091410';
+import { $, $$ } from './dom.js?v=2026091410';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -99,7 +99,9 @@ async function coachSend() {
   const windowed = chatHistory.slice(-WINDOW);
   const msgs = windowed.concat([{ role: 'user', content: text }]);
   // 自适应：把学习者当前画像（进度 / 目标 / 薄弱区）注入系统提示，让教练据此调整提问
-  const sys = (c.sys || '').trim() + '\n\n' + learnerContext();
+  // 画像构建失败绝不阻断对话：降级用基础系统提示继续（曾因 insight.js 的 _lcVersion 未声明抛 ReferenceError，且本处在 try 外，导致教练全程无回复）
+  let sys = (c.sys || '').trim();
+  try { sys += '\n\n' + learnerContext(); } catch (e) { console.warn('[coach] learnerContext 失败，降级用基础系统提示', e); }
   const aBody = pushMsg('a', '');
   coachCtrl = new AbortController();
   $('#coachStop').style.display = '';
