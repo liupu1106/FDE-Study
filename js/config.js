@@ -1,8 +1,8 @@
 // ====== config.js · 全局大模型配置（自学 / 自测 / 在线教练 三种场景共用同一份） ======
 // 之前配置散落在「在线教练」面板的 DOM 输入框里，自学模式的主题对话只能去读那些 input，
 // 一旦没打开过教练面板就拿不到配置。现在统一由本模块掌管：localStorage 持久化 + 全局读写。
-import { VENDORS, COACH_SYS } from './data.js?v=2026091413';
-import * as PB from './persist-backend.js?v=2026091413';
+import { VENDORS, COACH_SYS } from './data.js?v=2026091414';
+import * as PB from './persist-backend.js?v=2026091414';
 
 // 注册到后端持久化层：模型配置 + 纠错方式随进度一起落盘
 PB.registerProvider(() => ({ cfg, sttMode }));
@@ -41,6 +41,16 @@ export function getCfg() { return Object.assign({}, cfg); }
 // 增量更新并持久化
 export function setCfg(patch) {
   cfg = Object.assign(cfg, patch || {});
+  persist();
+  PB.pushState();
+  return getCfg();
+}
+
+// 整份替换（导入同步文件用）：以导入文件为唯一基准，完全覆盖当前配置、不留旧值。
+// 以 defaults() 为基底再并入导入对象，保证缺字段时回落默认值而非 undefined；
+// 导入对象里多出的未知字段也一并保留。导入后 persist() 同步覆盖 localStorage 与后端落盘。
+export function replaceCfg(obj) {
+  cfg = Object.assign(defaults(), (obj && typeof obj === 'object') ? obj : {});
   persist();
   PB.pushState();
   return getCfg();

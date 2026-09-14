@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091413';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091413';
-import * as PB from './persist-backend.js?v=2026091413';
-import * as CFG from './config.js?v=2026091413';
-import { toast } from './ui.js?v=2026091413';
+import { $ } from './dom.js?v=2026091414';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091414';
+import * as PB from './persist-backend.js?v=2026091414';
+import * as CFG from './config.js?v=2026091414';
+import { toast } from './ui.js?v=2026091414';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091413';
+export const APP_VERSION = '2026091414';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -751,7 +751,20 @@ export function setCoachLog(arr) {
   PB.pushState();   // 仅落后端
 }
 
-// ⬇️ 导入：解析 + 校验 + 应用（覆盖当前），导入前自动备份
+// 导入时清掉旧版遗留的 localStorage 学习数据键（progress/learnings/ui/coach 的 v1 键）。
+// 当前版本学习数据已只存后端、不再写这些键，但老版本可能在浏览器里留下残留。
+// 清除它们，确保「导入文件 = 唯一基准」：浏览器里没有任何旧 localStorage 与导入文件冲突。
+function clearLegacyLocalStudy() {
+  const legacyKeys = [
+    'fde-study-progress-v1', 'fde-study-learnings-v1', 'fde-study-ui-v1', 'fde-study-coach-v1',
+    'fde-study-progress', 'fde-study-learnings', 'fde-study-ui', 'fde-study-coach'
+  ];
+  for (const k of legacyKeys) { try { localStorage.removeItem(k); } catch (e) {} }
+}
+
+// ⬇️ 导入：解析 + 校验 + 应用（以文件为唯一基准，整份覆盖当前，不合并旧数据），导入前自动备份
+// 覆盖范围：后端 per-user state.json（forcePush 整文件重写）+ 浏览器 localStorage 配置（replaceCfg→persist）
+//          + 旧版遗留的 localStorage 学习数据键（clearLegacyLocalStudy）。导入前自动备份，可撤销。
 export function importSync(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -767,11 +780,12 @@ export function importSync(file) {
         const sttMode = typeof obj.sttMode === 'string' ? obj.sttMode : null;
 
         backupCurrent();                                  // 覆盖前先备份
-        setAll(data, lrn);                                // 进度 + 笔记
+        setAll(data, lrn);                                // 进度 + 笔记（整份替换，非合并）
         setUIState(ui);                                   // 展开位置 / 模式 / 过滤等会话状态
-        setCoachLog(coach);                               // 教练对话
-        if (cfg) CFG.setCfg(cfg);                         // 模型配置（含 Key）
+        setCoachLog(coach);                               // 教练对话（整份替换）
+        if (cfg) CFG.replaceCfg(cfg);                     // 模型配置（含 Key）：整份覆盖，不留旧值
         if (sttMode) CFG.setSttMode(sttMode);             // 语音纠错方式
+        clearLegacyLocalStudy();                          // 清掉旧版遗留 localStorage 学习数据，导入文件即唯一基准
         // 确保立刻持久化为最新进度（根治「导入后下次打开被覆盖」）：
         // 后端就绪则立即强推；未就绪（冷启动/刚打开首屏 hydrate 未完成）先唤醒后端再强推，await 保证落盘后才 resolve。
         let _persisted = false;
