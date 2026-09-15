@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091430">
+<link rel="stylesheet" href="css/styles.css?v=2026091431">
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,6 @@
   <!-- HERO -->
   <div class="hero">
     <h1>前沿部署工程师（FDE）能力陪学平台</h1>
-    <p class="lead">把 <code>CLAUDE.md</code> 里那套"苏格拉底式教练协议"变成你能自己用的学习路线图：八域课程地图、实时进度、苏格拉底式自测自评。每个主题都能点「💬 AI 对话」接你自己的大模型用追问带你搞懂；自测时也能「💬 深聊这道」边问边学。学完点「📝 笔记」写下总结，最后「导出学习总结」生成一份 Markdown——既是当日存档，也是下次学习的起点。</p>
     <div class="hero-grid">
       <div class="card stat-card">
         <div class="stat-row">
@@ -79,6 +78,7 @@
   <div class="tabs" id="modeTabs">
     <button data-mode="study" class="on">📚 自学模式</button>
     <button data-mode="coach">🤖 在线教练</button>
+    <button data-mode="feedback">🔍 查看在线反馈</button>
     <button data-mode="archive">📅 每日归档</button>
   </div>
 
@@ -97,6 +97,15 @@
     <div class="domains" id="domains"></div>
 
 
+
+
+    <footer>
+      本平台由 <code>FDE-Study/CLAUDE.md</code> 生成，结构对齐 <a href="https://github.com/chenran818/CFP-Study" target="_blank" rel="noopener">chenran818/CFP-Study</a> 苏格拉底式陪学方法。<br>
+      知识域融合两份认证：<a href="https://www.anthropic.com/learn/certifications" target="_blank" rel="noopener">Anthropic CCAR-F</a>（2026-03）· <a href="https://cloud.tencent.com/announce/detail/2409" target="_blank" rel="noopener">腾讯云 ADP FDE 认证</a>（2026-08-18）。<br>
+      进度按<b>登录账户隔离</b>存于服务器磁盘（<code>data/users/&lt;uid&gt;/state.json</code>），不上传第三方；点顶部「🔄 同步进度」可导出/导入完整同步文件，在线上与本地之间（或换设备）搬运当前账户的进度（含笔记 / 对话 / 配置）。<br>
+      🔊 朗读（TTS）用浏览器原生 Web Speech API（Chrome / Edge 支持最佳）；🤖 在线教练由你的浏览器直连你填的模型 API，Key 仅存本机。
+    </footer>
+
     <section class="block">
       <h2>⚠️ 禁止瞎猜 · 查证纪律</h2>
       <p class="desc">FDE 动的是客户真实生产系统、真实数据。以下场景必须先联网查证再开口（源自 CLAUDE.md 强制验证协议）。</p>
@@ -113,41 +122,23 @@
         <p style="margin:12px 0 0;color:var(--warn);font-weight:700">底线：不确定就查，绝不瞎猜。涉及安全/合规/生产，先验证再开口。</p>
       </div>
     </section>
+  </div>
 
-  <!-- 实时学习反馈（已下移：原在 Hero 下方常驻，现置于自学面板末尾，避免长列表顶住学习入口） -->
-  <section class="block feedback" id="feedbackSection">
-    <h2>📊 实时学习反馈</h2>
-    <p class="desc">实时梳理你当前的学习结果：哪里学扎实了、哪里还薄弱要补。每条都注明<b>好在哪里 / 不好在哪里</b>，跟着你的进度自动更新（标记掌握、写笔记、和教练聊天都会即时刷新）。</p>
-    <div class="fb-summary" id="fbSummary">加载中…</div>
-    <div id="profileVis" class="profile-vis"></div>
-    <div class="feedback-grid">
-      <div class="card fb-card good">
-        <h3>✅ 学得好（扎实区）</h3>
-        <div class="fb-list" id="fbGood"></div>
+  <!-- 查看在线反馈（原「实时学习反馈」+「教练点评」合并；不自动拉取，点按钮才生成） -->
+  <div id="feedbackPane" style="display:none">
+    <section class="block feedback" id="feedbackSection">
+      <h2>🔍 查看在线反馈</h2>
+      <p class="desc">基于你当前进度 + 教练对话，由 AI 生成一份学习反馈（哪里学扎实、哪里待补、下一步怎么学）。需先配置模型；<b>不自动生成</b>，点下方按钮才调用大模型。</p>
+      <div class="fb-actions">
+        <button class="btn primary" id="genFeedbackBtn">🔄 生成在线反馈</button>
+        <span id="fbGenPending" class="mini-pending" style="display:none">生成中…</span>
       </div>
-      <div class="card fb-card weak">
-        <h3>⚠️ 需增强（薄弱区）</h3>
-        <div class="fb-list" id="fbWeak"></div>
+      <div class="fb-summary" id="fbSummary">（点「生成在线反馈」后显示）</div>
+      <div id="profileVis" class="profile-vis"></div>
+      <div class="fb-ai" id="fbAI">
+        <div id="fbAIText" class="fb-ai-text">配置模型后，点「生成在线反馈」会出现针对你进度的教练点评（哪里学得好、哪里还薄弱、下一步怎么补）。</div>
       </div>
-    </div>
-    <div class="fb-ai" id="fbAI">
-      <div class="fb-ai-head">
-        <span>🤖 教练点评（基于你的实时进度自动生成）</span>
-        <span class="fb-ai-actions">
-          <span id="fbAiPending" style="display:none">生成中…</span>
-          <button class="btn mini" id="fbAiRefresh">重新点评</button>
-        </span>
-      </div>
-      <div id="fbAIText" class="fb-ai-text">配置模型后，这里会出现针对你进度的教练点评（哪里学得好、哪里还薄弱、下一步怎么补）。</div>
-    </div>
-  </section>
-
-    <footer>
-      本平台由 <code>FDE-Study/CLAUDE.md</code> 生成，结构对齐 <a href="https://github.com/chenran818/CFP-Study" target="_blank" rel="noopener">chenran818/CFP-Study</a> 苏格拉底式陪学方法。<br>
-      知识域融合两份认证：<a href="https://www.anthropic.com/learn/certifications" target="_blank" rel="noopener">Anthropic CCAR-F</a>（2026-03）· <a href="https://cloud.tencent.com/announce/detail/2409" target="_blank" rel="noopener">腾讯云 ADP FDE 认证</a>（2026-08-18）。<br>
-      进度按<b>登录账户隔离</b>存于服务器磁盘（<code>data/users/&lt;uid&gt;/state.json</code>），不上传第三方；点顶部「🔄 同步进度」可导出/导入完整同步文件，在线上与本地之间（或换设备）搬运当前账户的进度（含笔记 / 对话 / 配置）。<br>
-      🔊 朗读（TTS）用浏览器原生 Web Speech API（Chrome / Edge 支持最佳）；🤖 在线教练由你的浏览器直连你填的模型 API，Key 仅存本机。
-    </footer>
+    </section>
   </div>
 
   <!-- COACH PANE -->
@@ -329,6 +320,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091430"></script>
+  <script type="module" src="js/app.js?v=2026091431"></script>
 </body>
 </html>

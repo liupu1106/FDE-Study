@@ -1,20 +1,19 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091430';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091430';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091430';
-import { initSettings, refreshSettings } from './settings.js?v=2026091430';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091430';
-import { renderProfileVis } from './diagrams.js?v=2026091430';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091430';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091430';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091430';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091430';
-import { whoami, login, register, logout } from './auth.js?v=2026091430';
-import { $, $$ } from './dom.js?v=2026091430';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091431';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091431';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091431';
+import { initSettings, refreshSettings } from './settings.js?v=2026091431';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091431';
+import { renderProfileVis } from './diagrams.js?v=2026091431';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091431';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091431';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091431';
+import { runSynthesisNow } from './assess.js?v=2026091431';
+import { whoami, login, register, logout } from './auth.js?v=2026091431';
+import { $, $$ } from './dom.js?v=2026091431';
 
-/* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
-// 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
-// 一轮对话防抖后只推理一次，既更新八域雷达又填充点评区——省 token / 省延迟。
+/* ---------- 查看在线反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
+// 雷达评估与教练点评合并为单次 LLM 调用（runSynthesisNow）；仅在「查看在线反馈」点击时触发，不自动拉取，省 token / 省延迟。
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
@@ -69,8 +68,7 @@ $('#syncFile').addEventListener('change', e => {
         renderDomains(); renderStats();
         restoreSession();            // 接上导入的进度：目标/过滤/模式/展开/对话/自测
         refreshSettings();           // 刷新设置弹窗（若带入模型配置）
-        refreshInsight();            // 反馈面板立即接上导入后的结果
-        runSynthesisNow();           // 重新生成教练点评（雷达+点评单次合成）
+        refreshInsight();            // 反馈面板立即接上导入后的结果（确定性刷新；在线反馈改为点「查看在线反馈」才生成）
       } catch (err) { refreshErr = err; }
       const note = $('#syncNote');
       if (note) { note.textContent = '已同步：进度 ' + sum.progress + ' 条 · 笔记 ' + sum.learnings + ' 条 · 对话 ' + sum.coach + ' 条' + (sum.cfg ? ' · 模型配置已带入' : ''); note.style.display = 'block'; }
@@ -117,7 +115,6 @@ $('#syncNowBtn').addEventListener('click', async () => {
     // 拉取后刷新所有视图，让结果立刻可见
     renderDomains(); renderStats(); restoreSession(); refreshSettings();
     refreshInsight(); renderProfileVis(); renderTodayPlan();
-    runSynthesisNow();
     if (st) {
       st.style.display = 'block'; st.className = 'sync-note ok';
       const c = res.counts || {};
@@ -180,7 +177,9 @@ $('#modeTabs').addEventListener('click', e => {
   $('#studyPane').style.display = m === 'study' ? '' : 'none';
   $('#coachPane').style.display = m === 'coach' ? '' : 'none';
   const arch = $('#archivePane'); if (arch) arch.style.display = m === 'archive' ? '' : 'none';
+  const fb = $('#feedbackPane'); if (fb) fb.style.display = m === 'feedback' ? '' : 'none';
   if (m === 'archive') renderArchive();
+  if (m === 'feedback') { try { refreshInsight(); renderProfileVis(); } catch (e) {} }   // 打开时刷新确定性面板（在线反馈按钮才触发 LLM）
   setUIState({ mode: m, coachOpen: m === 'coach' ? (getCoachLog().length > 0) : getUIState().coachOpen });
 });
 
@@ -295,8 +294,8 @@ function restoreSession() {
     const f = document.querySelector('#filterChips .chip[data-f="' + ui.filter + '"]');
     if (f) { $$('#filterChips .chip').forEach(b => b.classList.remove('on')); f.classList.add('on'); setFilter(ui.filter); applyFilters(); }
   }
-  // 3) 模式（study / coach）
-  const mode = ui.mode === 'coach' ? 'coach' : 'study';
+  // 3) 模式（study / coach / feedback / archive）
+  const mode = (ui.mode === 'coach' || ui.mode === 'archive' || ui.mode === 'feedback') ? ui.mode : 'study';
   const mBtn = document.querySelector('#modeTabs button[data-mode="' + mode + '"]');
   if (mBtn) mBtn.click();
   // 4) 展开到的主题 / 打开的对话（续学）
@@ -313,22 +312,17 @@ function restoreSession() {
 
 /* ---------- 实时学习反馈面板挂载 + 重新点评按钮 ---------- */
 function mountInsight() {
-  $('#fbAiRefresh')?.addEventListener('click', () => runSynthesisNow());   // 手动重新点评
-  // 薄弱项「💬 让教练带我补」：点开在线教练并预填该主题补强提问（事件委托，innerHTML 刷新后仍有效）
-  $('#fbWeak')?.addEventListener('click', e => {
-    const b = e.target.closest('.fb-go');
-    if (b) openCoachTopic(b.dataset.tid);
-  });
+  // 「查看在线反馈」：点击才生成（不自动拉取大模型）
+  $('#genFeedbackBtn')?.addEventListener('click', () => runSynthesisNow());
   // 笔记/标记变更实时刷新确定性面板 + 今日推荐；防抖避免连点全量重渲染
   let _insTimer = null;
   setDataListener((silent) => {
     if (_insTimer) clearTimeout(_insTimer);
     _insTimer = setTimeout(() => { refreshInsight(); renderTodayPlan(); renderProfileVis(); }, 150);
-    // 笔记/标记变更只刷新「确定性面板」（雷达/今日推荐/画像/概念图由 markStatus 同步更新，无需模型）。
-    // 不再触发 LLM 合成：笔记/标记不带新对话信号，原 2s 后静默合成会取最近 24 条教练转录（长对话上万 token）
-    // 换 160 token 点评，投入产出比极差。教练点评改由「教练/自学轮次后的 scheduleSynthesis」+ 手动「重新点评」维持。
+    // 确定性面板（进度环/雷达/今日推荐/画像）由 markStatus 同步更新，无需模型。
+    // 在线反馈（AI 点评）仅由「查看在线反馈」按钮触发 runSynthesisNow，绝不自动拉取。
   });
-  refreshInsight();                                                       // 首屏立即出结果（确定性分析，无需模型）
+  refreshInsight();                                                       // 首屏立即出确定结果（无需模型）
   renderTodayPlan();
 }
 
@@ -343,16 +337,6 @@ function renderTodayPlan() {
   el.innerHTML = '<ul class="today-list">' + steps.slice(0, 6).map(s => '<li>' + escHtml(s) + '</li>').join('') + '</ul>';
 }
 
-/* ---------- 反馈薄弱项 → 在线教练：切换模式 + 预填补强提问 ---------- */
-function openCoachTopic(tid) {
-  const cb = document.querySelector('#modeTabs button[data-mode="coach"]');
-  if (cb && !cb.classList.contains('on')) cb.click();
-  const ta = $('#coachText');
-  const p = `用小白能懂的话，带我把 ${tid} 这个主题讲透：先问我已经知道多少，再帮我补盲区，最后用 1–2 个追问检查我懂没懂。`;
-  if (ta) { ta.value = p; ta.focus(); }
-  const pane = $('#coachPane'); if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  toast('已切到教练，并预填「' + tid + '」的补强提问');
-}
 
 /* ---------- 账户网关：未登录先弹登录层，已登录才启动应用 ---------- */
 function showAuthOverlay() {

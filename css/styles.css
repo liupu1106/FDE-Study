@@ -381,8 +381,9 @@ iframe.exp-html{width:100%;height:420px;border:1px solid var(--line);border-radi
 .fb-ai{margin-top:16px;border:1px solid var(--brand);border-radius:12px;padding:12px 14px;background:var(--brand-soft)}
 .fb-ai-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700;color:var(--brand-ink);margin-bottom:8px;flex-wrap:wrap}
 .fb-ai-actions{display:flex;align-items:center;gap:8px}
-#fbAiPending{font-size:11.5px;color:var(--muted);font-weight:600}
+#fbGenPending{font-size:11.5px;color:var(--muted);font-weight:600}
 .fb-ai-text{font-size:13px;line-height:1.8;color:var(--ink);word-break:break-word;white-space:normal}
+.fb-actions{margin:14px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
 /* ---------- 今日推荐（#3） ---------- */
 .today-box{margin-top:6px}

@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091430';
-import { DOMAINS, mentionsTopic } from './data.js?v=2026091430';
-import { $ } from './dom.js?v=2026091430';
+import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091431';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091431';
+import { $ } from './dom.js?v=2026091431';
 
 let aiText = '';
 let aiPending = false;
@@ -95,7 +95,7 @@ export function setAISummary(text) {
 export function getAISummary() { return aiText; }
 export function setAIPending(p) {
   aiPending = !!p;
-  const pend = $('#fbAiPending');
+  const pend = $('#fbGenPending');
   if (pend) pend.style.display = p ? 'inline' : 'none';
 }
 
@@ -137,7 +137,7 @@ export function renderInsight() {
 
 // 实时刷新入口：供 store 的数据变更通知调用
 export function refreshInsight() {
-  if (document.getElementById('fbGood')) renderInsight();
+  if (document.getElementById('fbSummary')) renderInsight();
 }
 
 // 学习者画像上下文：基于实时进度 + 目标 + 薄弱区，生成供教练"自适应调整提问"的画像与引导原则。

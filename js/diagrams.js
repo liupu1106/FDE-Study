@@ -1,7 +1,7 @@
 // ====== diagrams.js · 学习者画像可视化（八域掌握度横条，随进度实时刷新） ======
-import { DOMAINS } from './data.js?v=2026091430';
-import { progress } from './store.js?v=2026091430';
-import { $ } from './dom.js?v=2026091430';
+import { DOMAINS } from './data.js?v=2026091431';
+import { progress } from './store.js?v=2026091431';
+import { $ } from './dom.js?v=2026091431';
 
 // 学习者画像可视化——八域掌握度横条（随进度实时刷新）
 export function renderProfileVis() {
