@@ -168,7 +168,7 @@ function _buildLearnerContext() {
   const ui = (typeof getUIState === 'function') ? (getUIState() || {}) : {};
   const goalMap = { deliver: '现场交付能力', tencent: '腾讯云 FDE 认证', anthropic: 'Anthropic 系面试' };
   const goal = goalMap[ui.goal] || '通用 FDE 能力提升';
-  const okList = a.good.map(x => `${x.t.id} ${x.t.name}`);
+  const okList = a.good.slice(0, 8).map(x => `${x.t.id} ${x.t.name}`);
   const weakList = a.weak.slice(0, 8).map(x => `${x.t.id} ${x.t.name}`);
   const lines = [];
   lines.push('【学习者当前画像 · 用于调整你的提问，不要念出来】');

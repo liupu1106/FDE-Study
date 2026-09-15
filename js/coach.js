@@ -96,8 +96,15 @@ async function coachSend() {
   appendCoach('u', text);
   setUIState({ coachOpen: true });
   $('#coachText').value = '';
-  const WINDOW = 12;                                  // A1：只发最近 N 条，避免历史无限膨胀、每轮重复烧 token
-  const windowed = chatHistory.slice(-WINDOW);
+  const RAW = 4;        // 最近 N 条原样发送，保证当前对话上下文完整
+  const WINDOW = 8;     // 总共最多发送 N 条，更早的截断，避免历史无限膨胀、每轮重复烧 token
+  const hist = chatHistory.slice(-WINDOW);
+  const windowed = hist.map((m, i) => {
+    const keepRaw = i >= hist.length - RAW || typeof m.content !== 'string';
+    if (keepRaw) return m;
+    const cut = m.content.slice(0, 140);
+    return { ...m, content: (cut.length < m.content.length ? cut + '…' : cut) };
+  });
   const msgs = windowed.concat([{ role: 'user', content: text }]);
   // 自适应：把学习者当前画像（进度 / 目标 / 薄弱区）注入系统提示，让教练据此调整提问
   // 画像构建失败绝不阻断对话：降级用基础系统提示继续（曾因 insight.js 的 _lcVersion 未声明抛 ReferenceError，且本处在 try 外，导致教练全程无回复）
@@ -108,7 +115,7 @@ async function coachSend() {
   $('#coachStop').style.display = '';
   try {
     let prevLen = 0;  // 流式增量只追加新片段，避免每次全量覆盖导致 O(n²) 重排
-    const acc = await callLLMStream({ ...c, sys, msgs, maxTokens: 1500, signal: coachCtrl.signal, onDelta: t => { aBody.textContent += (t.length > prevLen) ? t.slice(prevLen) : ''; prevLen = t.length; } });
+    const acc = await callLLMStream({ ...c, sys, msgs, maxTokens: 1000, signal: coachCtrl.signal, onDelta: t => { aBody.textContent += (t.length > prevLen) ? t.slice(prevLen) : ''; prevLen = t.length; } });
     chatHistory = windowed.concat([{ role: 'user', content: text }, { role: 'assistant', content: acc }]);
     appendCoach('a', acc);
 
