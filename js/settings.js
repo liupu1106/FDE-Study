@@ -1,9 +1,9 @@
 // ====== settings.js · 全局模型配置弹窗（工具栏「⚙️ 模型设置」/ 教练面板入口，两模式共用） ======
-// 配置只在这一处维护，落地到 config.js，自学模式对话、自测深聊、在线教练都读同一份。
-import { VENDORS, MODELS } from './data.js?v=2026091431';
-import { getCfg, setCfg, isReady, vendorPreset, resetCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091431';
-import { toast } from './ui.js?v=2026091431';
-import { $ } from './dom.js?v=2026091431';
+// 配置只在这一处维护，落地到 config.js，知识板块、在线教练都读同一份。
+import { VENDORS, MODELS } from './data.js?v=2026091432';
+import { getCfg, setCfg, isReady, vendorPreset, resetCfg, buildConfigFile, applyConfigFile } from './config.js?v=2026091432';
+import { toast } from './ui.js?v=2026091432';
+import { $ } from './dom.js?v=2026091432';
 
 function fillVendors() {
   const sel = $('#cfgVendor');
@@ -58,7 +58,7 @@ function updateBadge() {
     const c = getCfg();
     sum.textContent = ready
       ? `当前：${c.vendor} · ${c.model} · ${c.base}（Key 已填，仅存本机）`
-      : '尚未配置模型。点「⚙️ 模型设置」填 Key / Base / Model，自学模式对话、自测深聊、在线教练都会用它。';
+      : '尚未配置模型。点「⚙️ 模型设置」填 Key / Base / Model，知识板块、在线教练都会用它。';
   }
 }
 

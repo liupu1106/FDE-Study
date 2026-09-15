@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091431">
+<link rel="stylesheet" href="css/styles.css?v=2026091432">
 </head>
 <body>
 <header class="top">
@@ -15,11 +15,9 @@
       <span class="user-ava">👤</span><span id="userName">我</span>
       <button class="btn ghost" id="userLogout">登出</button>
     </div>
-    <button class="btn" id="settingsBtn" title="全局模型配置（自学 / 自测 / 在线教练 共用）">⚙️ 模型设置</button>
+    <button class="btn" id="settingsBtn" title="全局模型配置（知识板块 / 在线教练 共用）">⚙️ 模型设置</button>
     <button class="btn primary" id="exportSummaryBtn">导出学习总结</button>
     <button class="btn" id="exportPdfBtn">📄 导出 PDF</button>
-    <button class="btn" id="exportChatHtmlBtn">对话·样式HTML</button>
-    <button class="btn" id="exportChatMdBtn">对话·纯文本</button>
     <button class="btn" id="syncBtn">🔄 同步进度</button>
     <button class="btn" id="resetBtn">重置</button>
     <button class="btn" id="resetUndo" style="display:none">↩️ 撤销重置</button>
@@ -31,40 +29,6 @@
   <!-- HERO -->
   <div class="hero">
     <h1>前沿部署工程师（FDE）能力陪学平台</h1>
-    <div class="hero-grid">
-      <div class="card stat-card">
-        <div class="stat-row">
-          <div class="ring">
-            <svg width="128" height="128" viewBox="0 0 128 128">
-              <circle cx="64" cy="64" r="56" fill="none" stroke="var(--line)" stroke-width="11"/>
-              <circle id="ringFg" cx="64" cy="64" r="56" fill="none" stroke="var(--brand)" stroke-width="11"
-                stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"/>
-            </svg>
-            <div class="pct"><b id="ringPct">0%</b><span>总体掌握</span></div>
-          </div>
-          <div class="stat-meta">
-            <div class="big" id="statBig">0 / 26 主题已掌握</div>
-            <div class="sub" id="statSub">在学中 0 · 未开始 26</div>
-            <span class="pill" id="statPill">能力准备 · 非考证刷题</span>
-          </div>
-        </div>
-        <div class="note">⚠️ 本平台权重为 <b>融合 Anthropic CCAR-F 与腾讯云 ADP FDE 两份认证的建议值</b>，非任一机构官方数字。认证变动快（腾讯云版 2026-08-18 上线），引用以官方页面为准。深度内容请配合 <code>CLAUDE.md</code> 与在线教练，平台不杜撰答案。</div>
-      </div>
-      <div class="card radar-card">
-        <h3>八域能力雷达</h3>
-        <svg id="radar" width="300" height="270" viewBox="0 0 300 270"></svg>
-        <div class="legend" id="radarLegend"></div>
-      </div>
-    </div>
-
-    <div class="goalbar">
-      <span class="lbl">🎯 你的目标（决定高亮哪几域）：</span>
-      <div class="seg" id="goalSeg">
-        <button data-goal="deliver" class="on">现场交付</button>
-        <button data-goal="tencent">拿腾讯云 FDE 证</button>
-        <button data-goal="anthropic">过 Anthropic 系面试</button>
-      </div>
-    </div>
   </div>
 
   <!-- 今日推荐（基于目标 + 薄弱区，复用 nextSteps，随进度自动更新） -->
@@ -76,9 +40,9 @@
 
   <!-- MODE TABS -->
   <div class="tabs" id="modeTabs">
-    <button data-mode="study" class="on">📚 自学模式</button>
+    <button data-mode="study" class="on">📚 知识板块</button>
     <button data-mode="coach">🤖 在线教练</button>
-    <button data-mode="feedback">🔍 查看在线反馈</button>
+    <button data-mode="feedback">🔍 进度反馈</button>
     <button data-mode="archive">📅 每日归档</button>
   </div>
 
@@ -95,7 +59,6 @@
     </div>
 
     <div class="domains" id="domains"></div>
-
 
 
 
@@ -124,19 +87,19 @@
     </section>
   </div>
 
-  <!-- 查看在线反馈（原「实时学习反馈」+「教练点评」合并；不自动拉取，点按钮才生成） -->
+  <!-- 进度反馈（原「实时学习反馈」+「教练点评」合并；不自动拉取，点按钮才生成） -->
   <div id="feedbackPane" style="display:none">
     <section class="block feedback" id="feedbackSection">
-      <h2>🔍 查看在线反馈</h2>
+      <h2>🔍 进度反馈</h2>
       <p class="desc">基于你当前进度 + 教练对话，由 AI 生成一份学习反馈（哪里学扎实、哪里待补、下一步怎么学）。需先配置模型；<b>不自动生成</b>，点下方按钮才调用大模型。</p>
       <div class="fb-actions">
-        <button class="btn primary" id="genFeedbackBtn">🔄 生成在线反馈</button>
+        <button class="btn primary" id="genFeedbackBtn">🔄 生成进度反馈</button>
         <span id="fbGenPending" class="mini-pending" style="display:none">生成中…</span>
       </div>
-      <div class="fb-summary" id="fbSummary">（点「生成在线反馈」后显示）</div>
+      <div class="fb-summary" id="fbSummary">（点「生成进度反馈」后显示）</div>
       <div id="profileVis" class="profile-vis"></div>
       <div class="fb-ai" id="fbAI">
-        <div id="fbAIText" class="fb-ai-text">配置模型后，点「生成在线反馈」会出现针对你进度的教练点评（哪里学得好、哪里还薄弱、下一步怎么补）。</div>
+        <div id="fbAIText" class="fb-ai-text">配置模型后，点「生成进度反馈」会出现针对你进度的教练点评（哪里学得好、哪里还薄弱、下一步怎么补）。</div>
       </div>
     </section>
   </div>
@@ -241,7 +204,7 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
   </div>
 </div>
 
-<!-- 全局模型配置（自学模式对话 / 自测深聊 / 在线教练 共用同一份配置） -->
+<!-- 全局模型配置（知识板块 / 在线教练 共用同一份配置） -->
 <div class="overlay" id="cfgOverlay">
   <div class="modal cfg-modal">
     <h3>⚙️ 全局模型配置</h3>
@@ -320,6 +283,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091431"></script>
+  <script type="module" src="js/app.js?v=2026091432"></script>
 </body>
 </html>

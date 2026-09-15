@@ -1,11 +1,11 @@
 // ====== coach.js · 在线教练（直连用户自己的大模型 API，支持流式输出） ======
 // 模型配置统一由 config.js 掌管（全局共用），本模块只负责对话与流式调用。
-import { toast, showExportModal } from './ui.js?v=2026091431';
-import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091431';
-import { callParams, isReady } from './config.js?v=2026091431';
-import { COACH_SYS } from './data.js?v=2026091431';
-import { analyze, learnerContext } from './insight.js?v=2026091431';
-import { $, $$ } from './dom.js?v=2026091431';
+import { toast, showExportModal } from './ui.js?v=2026091432';
+import { appendCoach, getCoachLog, setUIState, exportCoachHTML, exportCoachMD, setCoachSummary } from './store.js?v=2026091432';
+import { callParams, isReady } from './config.js?v=2026091432';
+import { COACH_SYS } from './data.js?v=2026091432';
+import { analyze, learnerContext } from './insight.js?v=2026091432';
+import { $, $$ } from './dom.js?v=2026091432';
 
 let chatHistory = [];
 let coachCtrl = null;
@@ -184,7 +184,7 @@ export function initCoach() {
     toast('已生成教练对话（纯文本）' + name);
     showExportModal(name, text, 'text/markdown');
   });
-  // 注意：教练进度不再用手动表单填写——用户点「查看在线反馈」时才由 runSynthesisNow 评估并实时更新八域雷达（不自动拉取）。
+  // 注意：教练进度不再用手动表单填写——用户点「进度反馈」时才由 runSynthesisNow 评估并实时更新八域雷达（不自动拉取）。
   // 移动端：把顶部「自动进度 / Key 警告」两块默认折叠，对话区直接顶到最上，省得滚
   if (window.matchMedia('(max-width: 820px)').matches) {
     $$('.coach-collapsible').forEach(d => { d.open = false; });

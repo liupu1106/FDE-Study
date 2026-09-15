@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091431';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091431';
-import * as PB from './persist-backend.js?v=2026091431';
-import * as CFG from './config.js?v=2026091431';
-import { toast } from './ui.js?v=2026091431';
+import { $ } from './dom.js?v=2026091432';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091432';
+import * as PB from './persist-backend.js?v=2026091432';
+import * as CFG from './config.js?v=2026091432';
+import { toast } from './ui.js?v=2026091432';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091431';
+export const APP_VERSION = '2026091432';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -414,16 +414,6 @@ function chatFilename(ext) {
 function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
-// 汇总所有对话段落：在线教练 + 各主题苏格拉底对话（来自 learnings.logs）
-function allChatSections() {
-  const secs = [];
-  if (coachLog.length) secs.push({ title: '在线教练对话', logs: coachLog });
-  DOMAINS.forEach(d => d.topics.forEach(t => {
-    const L = learnings[t.id];
-    if (L && L.logs && L.logs.length) secs.push({ title: `${t.id} ${t.name}`, logs: L.logs });
-  }));
-  return secs;
-}
 // 仅在线教练对话（教练面板导出用）
 function coachSectionOnly() {
   return coachLog.length ? [{ title: '在线教练对话', logs: coachLog }] : [];
@@ -477,18 +467,6 @@ function buildChatMD(secs) {
   return m;
 }
 
-export function exportChatHTML() {
-  const text = buildChatHTML(allChatSections());
-  const name = chatFilename('html');
-  triggerDownload(name, text, 'text/html');
-  return { name, text };
-}
-export function exportChatMD() {
-  const text = buildChatMD(allChatSections());
-  const name = chatFilename('md');
-  triggerDownload(name, text, 'text/markdown');
-  return { name, text };
-}
 
 // 仅在线教练对话的导出（教练面板专用）
 export function exportCoachHTML() {

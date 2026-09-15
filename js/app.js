@@ -1,19 +1,19 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091431';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091431';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091431';
-import { initSettings, refreshSettings } from './settings.js?v=2026091431';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091431';
-import { renderProfileVis } from './diagrams.js?v=2026091431';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091431';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091431';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091431';
-import { runSynthesisNow } from './assess.js?v=2026091431';
-import { whoami, login, register, logout } from './auth.js?v=2026091431';
-import { $, $$ } from './dom.js?v=2026091431';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091432';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091432';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091432';
+import { initSettings, refreshSettings } from './settings.js?v=2026091432';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091432';
+import { renderProfileVis } from './diagrams.js?v=2026091432';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091432';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091432';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091432';
+import { runSynthesisNow } from './assess.js?v=2026091432';
+import { whoami, login, register, logout } from './auth.js?v=2026091432';
+import { $, $$ } from './dom.js?v=2026091432';
 
-/* ---------- 查看在线反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
-// 雷达评估与教练点评合并为单次 LLM 调用（runSynthesisNow）；仅在「查看在线反馈」点击时触发，不自动拉取，省 token / 省延迟。
+/* ---------- 进度反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
+// 雷达评估与教练点评合并为单次 LLM 调用（runSynthesisNow）；仅在「进度反馈」点击时触发，不自动拉取，省 token / 省延迟。
 
 /* ---------- 顶部工具栏：导出学习总结(MD) / 导出进度JSON / 导入 / 重置 / 主题 ---------- */
 // 主交付物：当日苏格拉底学习总结（Markdown，可存档、可作下次起点）
@@ -21,18 +21,6 @@ $('#exportSummaryBtn').addEventListener('click', () => {
   const { name, text } = exportSummary();
   toast('已生成学习总结 ' + name);
   showExportModal(name, text, 'text/markdown');   // 可编辑/复制/重下，便于核对正确性
-});
-
-// 对话导出：带样式 HTML（自包含，可直接打开/打印）与不带样式纯文本 MD 两种
-$('#exportChatHtmlBtn').addEventListener('click', () => {
-  const { name, text } = exportChatHTML();
-  toast('已生成带样式对话 ' + name);
-  showExportModal(name, text, 'text/html');
-});
-$('#exportChatMdBtn').addEventListener('click', () => {
-  const { name, text } = exportChatMD();
-  toast('已生成纯文本对话 ' + name);
-  showExportModal(name, text, 'text/markdown');
 });
 
 // 学习总结 PDF（打印稿：在打印对话框选「另存为 PDF」即可，零依赖、离线可用）
@@ -68,7 +56,7 @@ $('#syncFile').addEventListener('change', e => {
         renderDomains(); renderStats();
         restoreSession();            // 接上导入的进度：目标/过滤/模式/展开/对话/自测
         refreshSettings();           // 刷新设置弹窗（若带入模型配置）
-        refreshInsight();            // 反馈面板立即接上导入后的结果（确定性刷新；在线反馈改为点「查看在线反馈」才生成）
+        refreshInsight();            // 反馈面板立即接上导入后的结果（确定性刷新；进度反馈改为点「进度反馈」才生成）
       } catch (err) { refreshErr = err; }
       const note = $('#syncNote');
       if (note) { note.textContent = '已同步：进度 ' + sum.progress + ' 条 · 笔记 ' + sum.learnings + ' 条 · 对话 ' + sum.coach + ' 条' + (sum.cfg ? ' · 模型配置已带入' : ''); note.style.display = 'block'; }
@@ -160,7 +148,7 @@ $('#themeBtn').addEventListener('click', () => {
 });
 
 /* ---------- 目标切换（高亮重点域） ---------- */
-$('#goalSeg').addEventListener('click', e => {
+$('#goalSeg')?.addEventListener('click', e => {
   if (!e.target.dataset.goal) return;
   $$('#goalSeg button').forEach(b => b.classList.remove('on'));
   e.target.classList.add('on');
@@ -179,7 +167,7 @@ $('#modeTabs').addEventListener('click', e => {
   const arch = $('#archivePane'); if (arch) arch.style.display = m === 'archive' ? '' : 'none';
   const fb = $('#feedbackPane'); if (fb) fb.style.display = m === 'feedback' ? '' : 'none';
   if (m === 'archive') renderArchive();
-  if (m === 'feedback') { try { refreshInsight(); renderProfileVis(); } catch (e) {} }   // 打开时刷新确定性面板（在线反馈按钮才触发 LLM）
+  if (m === 'feedback') { try { refreshInsight(); renderProfileVis(); } catch (e) {} }   // 打开时刷新确定性面板（进度反馈按钮才触发 LLM）
   setUIState({ mode: m, coachOpen: m === 'coach' ? (getCoachLog().length > 0) : getUIState().coachOpen });
 });
 
@@ -312,7 +300,7 @@ function restoreSession() {
 
 /* ---------- 实时学习反馈面板挂载 + 重新点评按钮 ---------- */
 function mountInsight() {
-  // 「查看在线反馈」：点击才生成（不自动拉取大模型）
+  // 「进度反馈」：点击才生成（不自动拉取大模型）
   $('#genFeedbackBtn')?.addEventListener('click', () => runSynthesisNow());
   // 笔记/标记变更实时刷新确定性面板 + 今日推荐；防抖避免连点全量重渲染
   let _insTimer = null;
@@ -320,7 +308,7 @@ function mountInsight() {
     if (_insTimer) clearTimeout(_insTimer);
     _insTimer = setTimeout(() => { refreshInsight(); renderTodayPlan(); renderProfileVis(); }, 150);
     // 确定性面板（进度环/雷达/今日推荐/画像）由 markStatus 同步更新，无需模型。
-    // 在线反馈（AI 点评）仅由「查看在线反馈」按钮触发 runSynthesisNow，绝不自动拉取。
+    // 进度反馈（AI 点评）仅由「进度反馈」按钮触发 runSynthesisNow，绝不自动拉取。
   });
   refreshInsight();                                                       // 首屏立即出确定结果（无需模型）
   renderTodayPlan();

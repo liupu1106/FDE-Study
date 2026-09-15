@@ -1,7 +1,7 @@
 // ====== render.js · 八域课程地图 / 进度环 / 雷达图 / 过滤高亮 ======
-import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091431';
-import { progress, save, getUIState, setUIState } from './store.js?v=2026091431';
-import { $, $$ } from './dom.js?v=2026091431';
+import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091432';
+import { progress, save, getUIState, setUIState } from './store.js?v=2026091432';
+import { $, $$ } from './dom.js?v=2026091432';
 
 /* ---------- 过滤 / 搜索状态 ---------- */
 let curFilter = 'all';
@@ -124,17 +124,18 @@ export function renderStats() {
   const mid = all.filter(t => progress[t.id] === 'mid').length;
   const todo = total - ok - mid;
   const pct = Math.round((ok / total) * 100);
-  $('#ringPct').textContent = pct + '%';
-  const C = 2 * Math.PI * 56;
-  $('#ringFg').setAttribute('stroke-dashoffset', C * (1 - pct / 100));
-  $('#statBig').textContent = `${ok} / ${total} 主题已掌握`;
-  $('#statSub').textContent = `在学中 ${mid} · 未开始 ${todo}`;
+  const ring = $('#ringPct'), ringFg = $('#ringFg'), big = $('#statBig'), sub = $('#statSub');
+  if (ring) ring.textContent = pct + '%';
+  if (ringFg) ringFg.setAttribute('stroke-dashoffset', (2 * Math.PI * 56) * (1 - pct / 100));
+  if (big) big.textContent = `${ok} / ${total} 主题已掌握`;
+  if (sub) sub.textContent = `在学中 ${mid} · 未开始 ${todo}`;
   renderRadar();
 }
 
 /* ---------- 八域能力雷达图（SVG） ---------- */
 export function renderRadar() {
   const svg = $('#radar');
+  if (!svg) return;
   const cx = 150, cy = 120, R = 92;
   const n = DOMAINS.length;
   let html = '';
