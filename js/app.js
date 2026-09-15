@@ -1,17 +1,17 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, startAutoSync, stopAutoSync, isAutoSync, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091427';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091427';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091427';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091427';
-import { initSettings, refreshSettings } from './settings.js?v=2026091427';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091427';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091427';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091427';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091427';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091427';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091427';
-import { whoami, login, register, logout } from './auth.js?v=2026091427';
-import { $, $$ } from './dom.js?v=2026091427';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091428';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091428';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091428';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091428';
+import { initSettings, refreshSettings } from './settings.js?v=2026091428';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091428';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091428';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091428';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091428';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091428';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091428';
+import { whoami, login, register, logout } from './auth.js?v=2026091428';
+import { $, $$ } from './dom.js?v=2026091428';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -137,23 +137,7 @@ $('#syncNowBtn').addEventListener('click', async () => {
   if (btn) { btn.disabled = false; btn.textContent = '↻ 拉取进度'; }
 });
 
-// ↻ 统一自动同步：开启后定时拉取云端并合并（跨设备无感），替代原云端房间自动轮询
-const _SA_KEY = 'fde-sync-auto';
-function syncAutoOn() { return startAutoSync(30000); }
-function syncAutoOff() { stopAutoSync(); }
-function applySyncAutoFromCfg() {
-  const el = $('#syncAuto');
-  if (!el) return;
-  const saved = localStorage.getItem(_SA_KEY);
-  const on = saved === null ? true : saved === '1';   // 默认开（后端就绪时）
-  el.checked = on && isBackendReady();
-  if (el.checked) syncAutoOn();
-}
-$('#syncAuto')?.addEventListener('change', e => {
-  if (e.target.checked) { syncAutoOn(); localStorage.setItem(_SA_KEY, '1'); toast('已开启自动拉取云端'); }
-  else { syncAutoOff(); localStorage.setItem(_SA_KEY, '0'); toast('已关闭自动拉取云端'); }
-});
-
+// ↻ 同步进度：仅手动触发「拉取进度」（单向覆盖，磁盘→设备），不再做周期性自动拉取
 $('#resetBtn').addEventListener('click', () => {
   openModal('重置全部进度？', '这会清空本机所有"已掌握/在学中"标记。重置前已自动备份，可点「↩️ 撤销重置」恢复。', [
     { t: '取消', cls: '', fn: closeModal },
@@ -451,7 +435,6 @@ async function hydrateFromBackend(attempt = 0) {
     toast('未能连接服务器，显示本地缓存；稍后自动重试');
     return;
   }
-  applySyncAutoFromCfg();          // 后端就绪则默认开启「每 30 秒自动拉取云端并合并」
   hydrateConfig();
   hydrateStore();
   renderDomains();                 // 用真实数据重渲染

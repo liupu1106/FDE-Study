@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FDE-Study · 交互式学习平台</title>
-<link rel="stylesheet" href="css/styles.css?v=2026091427">
+<link rel="stylesheet" href="css/styles.css?v=2026091428">
 </head>
 <body>
 <header class="top">
@@ -364,10 +364,9 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 
     <div class="sync-oneline" id="syncOneLine">
       <div class="sync-oneline-head">↻ 从挂载盘拉取进度（服务器磁盘 → 本机，单向覆盖）</div>
-      <p class="sync-tip sm">检测到服务器时，一键把<b>当前账户</b>的服务器磁盘（本账户的 <code>data/users/&lt;uid&gt;/state.json</code>）<b>原样载入本机</b>。磁盘是唯一真相源，拉取只做「磁盘 → 设备」覆盖，不做任何合并（多端一致靠「本地编辑即时落盘 + 拉取覆盖」保证，已达成进度永不回退）。勾选「自动拉取」后每 30 秒静默拉取一次，做到无感。</p>
+      <p class="sync-tip sm">检测到服务器时，一键把<b>当前账户</b>的服务器磁盘（本账户的 <code>data/users/&lt;uid&gt;/state.json</code>）<b>原样载入本机</b>。磁盘是唯一真相源，拉取只做「磁盘 → 设备」覆盖，不做任何合并（多端一致靠「本地编辑即时落盘 + 拉取覆盖」保证，已达成进度永不回退）。需要同步时手动点「拉取进度」即可。</p>
       <div class="row">
         <button class="btn primary" id="syncNowBtn">↻ 拉取进度</button>
-        <label class="auto-toggle"><input id="syncAuto" type="checkbox" /> 自动拉取（每30秒）</label>
       </div>
       <div class="sync-note" id="syncNowStatus" style="display:none"></div>
     </div>
@@ -409,6 +408,6 @@ HTTPServer(('127.0.0.1',PORT), H).serve_forever()</pre>
 </div>
 <div class="toast" id="toast"></div>
 
-  <script type="module" src="js/app.js?v=2026091427"></script>
+  <script type="module" src="js/app.js?v=2026091428"></script>
 </body>
 </html>

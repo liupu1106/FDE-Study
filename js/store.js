@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091427';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091427';
-import * as PB from './persist-backend.js?v=2026091427';
-import * as CFG from './config.js?v=2026091427';
-import { toast } from './ui.js?v=2026091427';
+import { $ } from './dom.js?v=2026091428';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091428';
+import * as PB from './persist-backend.js?v=2026091428';
+import * as CFG from './config.js?v=2026091428';
+import { toast } from './ui.js?v=2026091428';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091427';
+export const APP_VERSION = '2026091428';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -817,7 +817,7 @@ export function importSync(file) {
           _persisted = await PB.forcePush();
         } catch (e) {}
         if (!_persisted) PB.pushStateNow();               // 兜底：仍未连通则标记 pending，待后端可达自动补推（pushStateNow 已会主动唤醒后端）
-        // 导入即「整份覆盖」并立即强推磁盘，已无「合并残留」可并回；随后的自动拉取只做单向覆盖，不会翻倍。
+        // 导入即「整份覆盖」并立即强推磁盘，已无「合并残留」可并回；随后的拉取只做单向覆盖，不会翻倍。
         resolve({
           progress: Object.keys(data).length,
           learnings: Object.keys(lrn).length,
@@ -853,7 +853,7 @@ export function restoreBackup() {
    归一化规则：保留全部用户提问(u)；每个问题段(相邻两 u 之间)内只保留最后一条 a（压回「每问一答」）。
    注意：不做全文全局去重，正常对话里用户重复追问、模型返回相似文本都是合法内容，绝不能丢。
    该归一化只在「外部数据入口」运行：① 启动水合(hydrate) ② 导入(importSync) ③ 拉取(pullFromDisk)。
-   内存本身是干净的工作副本，日常的 push / 导出 / 自动拉取都不重算（省算力，也避免把历史脏数据反复灌回内存）。 */
+   内存本身是干净的工作副本，日常的 push / 导出 / 拉取都不重算（省算力，也避免把历史脏数据反复灌回内存）。 */
 function _mergeCoach(arr) {
   const out = [];
   let pendingA = null;                       // 当前问题段内待保留的最后一条 a
@@ -906,17 +906,3 @@ export async function pullFromDisk() {
   };
 }
 
-/* ---------- 统一自动拉取：定时把挂载盘状态单向载入设备内存（磁盘为唯一真相源，实现跨设备无感一致） ----------
-   startAutoSync(ms=30000)：开启后每 ms 调一次 pullFromDisk()（读挂载盘 → 覆盖本地，不做合并）。
-   与手动「拉取进度」完全一致（单向）。多端各自反映磁盘最新态；本地编辑会在 250ms 内 pushState 落盘，
-   故自动拉取读到的总是含本端最新编辑的磁盘态，不会丢本地改动。无后端时静默返回，不影响离线使用。 */
-let _autoTimer = null;
-export function startAutoSync(ms = 30000) {
-  stopAutoSync();
-  _autoTimer = setInterval(() => { pullFromDisk().catch(() => {}); }, ms);
-  return true;
-}
-export function stopAutoSync() {
-  if (_autoTimer) { clearInterval(_autoTimer); _autoTimer = null; }
-}
-export function isAutoSync() { return !!_autoTimer; }
