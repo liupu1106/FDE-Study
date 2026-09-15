@@ -1,10 +1,7 @@
 // ====== render.js · 八域课程地图 / 进度环 / 雷达图 / 过滤高亮 ======
-import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091429';
-import { progress, save, getUIState, setUIState } from './store.js?v=2026091429';
-import { tts } from './voice.js?v=2026091429';
-import { toast } from './ui.js?v=2026091429';
-import { toggleTopicChat, mountTopicChat } from './studychat.js?v=2026091429';
-import { $, $$ } from './dom.js?v=2026091429';
+import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091430';
+import { progress, save, getUIState, setUIState } from './store.js?v=2026091430';
+import { $, $$ } from './dom.js?v=2026091430';
 
 /* ---------- 过滤 / 搜索状态 ---------- */
 let curFilter = 'all';
@@ -16,10 +13,7 @@ export function setSearch(s) { curSearch = s; }
 function persistOpen() {
   const openDomains = $$('.domain.open').map(e => e.dataset.domain);
   const openTopics = $$('.topic.open').map(e => e.dataset.tid);
-  const openTopicChats = $$('.topic .tchat')
-    .filter(c => c.style.display !== 'none' && c.dataset.built === '1')
-    .map(c => c.closest('.topic').dataset.tid);
-  setUIState({ openDomains, openTopics, openTopicChats });
+  setUIState({ openDomains, openTopics });
 }
 // 恢复上次展开/打开的对话（在 renderDomains 之后调用）
 export function restoreOpenState(ui) {
@@ -34,10 +28,6 @@ export function restoreOpenState(ui) {
   });
   applyFilters();
   applyHilite();
-  (ui.openTopicChats || []).forEach(tid => {
-    const el = document.querySelector('.topic[data-tid="' + tid + '"] .tchat');
-    if (el) { el.closest('.topic').classList.add('open'); toggleTopicChat(tid, el); }
-  });
 }
 
 export function applyFilters() {
@@ -107,55 +97,15 @@ export function renderDomains() {
           <span class="tcaret">▾</span>
         </div>
         <div class="tdetail">
-          <div class="voicebar">
-            <button class="btn mini" data-tts>🔊 朗读</button>
-            <button class="btn mini" data-ref>📖 查说明</button>
-          </div>
-          <div class="refbody" style="display:none">${refText}
-            <div class="refwarn">⚠️ 参考概述，深度与最新以官方文档为准（见各域来源）。</div>
-          </div>
           <h4>🎯 学习目标</h4><p>${t.goal}</p>
-          <h4>🧠 苏格拉底自测（自己答，别急着看答案）</h4>
+          <h4>🧠 自测题（学习清单）</h4>
           ${t.q.map((q, i) => `<div class="q"><b>问 ${i + 1}：</b>${q}</div>`).join('')}
           <h4>📚 来源</h4><p style="font-size:12px;color:var(--muted)">${d.src}</p>
-          <div class="tbtns">
-            <span class="tbtns-label">手动确认（一般不用点·对话会自动评估）：</span>
-            <button class="btn" data-set="todo">未开始</button>
-            <button class="btn" data-set="mid">在学中</button>
-            <button class="btn primary" data-set="ok">已掌握</button>
-          </div>
-          <div class="voicebar" style="margin-top:8px">
-            <button class="btn mini" data-chat>💬 AI 对话</button>
-            <button class="btn mini" data-note>📝 笔记</button>
-          </div>
-          <div class="tchat" data-tchat style="display:none"></div>
+          <div class="tstat-line">当前掌握状态：${STATUS[st]}</div>
         </div>`;
       $('.trow', tEl).addEventListener('click', () => { tEl.classList.toggle('open'); persistOpen(); });
-      $('[data-ref]', tEl).addEventListener('click', e => {
-        e.stopPropagation();
-        const rb = $('.refbody', tEl);
-        rb.style.display = rb.style.display === 'none' ? 'block' : 'none';
-      });
-      $('[data-tts]', tEl).addEventListener('click', e => {
-        e.stopPropagation();
-        tts(`${t.name}。学习目标：${t.goal}。自测题：${t.q.join(' ')}`);
-      });
-      $('[data-chat]', tEl).addEventListener('click', e => {
-        e.stopPropagation();
-        toggleTopicChat(t.id, $('.tchat', tEl));
-        persistOpen();
-      });
-      $('[data-note]', tEl).addEventListener('click', e => {
-        e.stopPropagation();
-        const el = $('.tchat', tEl);
-        mountTopicChat(t.id, el);                       // 构建并展开对话面板
-        const nw = $('.tnote', el); if (nw) nw.style.display = 'block';  // 同时展开笔记区
-      });
-      $$('.tbtns .btn', tEl).forEach(b => b.addEventListener('click', e => {
-        e.stopPropagation();
-        markStatus(t.id, b.dataset.set);
-        toast(`已标记 ${t.id} → ${STATUS[b.dataset.set]}`);
-      }));
+
+
       tWrap.appendChild(tEl);
     });
     $('.dhead', el).addEventListener('click', () => { el.classList.toggle('open'); persistOpen(); });

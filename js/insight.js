@@ -2,9 +2,9 @@
 // 设计：纯确定性分析，读 progress / learnings / coachLog，不依赖大模型，永远能实时出结果。
 // 标记「真扎实」必须有证据（写了笔记 / 和教练讨论过 / 在线教练聊过），避免"只点了一下已掌握"被误判为学得好。
 // 薄弱区细分为：未开始 / 在学 / 会了没沉淀（已掌握但无笔记无讨论），每条给具体可执行的补法。
-import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091429';
-import { DOMAINS, mentionsTopic } from './data.js?v=2026091429';
-import { $ } from './dom.js?v=2026091429';
+import { progress, learnings, getCoachLog, getUIState, coachTopicHits } from './store.js?v=2026091430';
+import { DOMAINS, mentionsTopic } from './data.js?v=2026091430';
+import { $ } from './dom.js?v=2026091430';
 
 let aiText = '';
 let aiPending = false;
@@ -35,13 +35,13 @@ function goodWhy(s) {
 function todoWhy(s, tag) {
   let b = '还没开始：没点开过、没讨论、没笔记。';
   if (tag) b += `（这是 ${tag} 主题，优先级更高）`;
-  b += '建议从「📖 查说明」+「💬 AI 对话」起步，搞懂后再自评。';
+  b += '建议从「在线教练」聊起，搞懂后再自评。';
   return b;
 }
 function midWhy(s) {
   let b = '在学中，可能只过了一遍，还没到"能讲清"的程度。';
   if (s.logs > 0) b += `你已和教练讨论 ${s.logs} 轮，继续深聊把盲区逼出来就能转正。`;
-  else b += '还没和教练深聊过，点「💬 AI 对话」让教练追问你，把卡住的地方讲出来。';
+  else b += '还没和教练深聊过，在「在线教练」里让教练追问你，把卡住的地方讲出来。';
   return b;
 }
 function shallowWhy(s) {
@@ -141,7 +141,7 @@ export function refreshInsight() {
 }
 
 // 学习者画像上下文：基于实时进度 + 目标 + 薄弱区，生成供教练"自适应调整提问"的画像与引导原则。
-// 由教练对话（coach.js）与主题苏格拉底对话（studychat.js）注入系统提示，使提问贴合用户实际掌握情况。
+// 由教练对话（coach.js）注入系统提示，使提问贴合用户实际掌握情况。
 // 优化 B1：画像只在「进度/笔记/教练记录」变化时重算并缓存，对话中复用——不再每轮都 analyze() 重拼（省 token）。
 let _lcCacheSig = null, _lcCacheVal = null, _lcVersion = 0;   // _lcVersion 必须显式声明：ESM 严格模式下给未声明变量自增会抛 ReferenceError（曾导致教练全程无回复）
 function _lcSignature() {
@@ -161,7 +161,7 @@ export function learnerContext() {
   _lcVersion++;
   return _lcCacheVal;
 }
-// 画像版本号：每次重算 +1。供 studychat 的 contextSys 记忆化做「失效键」，保证进度变化后自适应画像及时刷新。
+// 画像版本号：每次重算 +1。供 coach.js 记忆化做「失效键」，保证进度变化后自适应画像及时刷新。
 export function getLearnerContextVersion() { return _lcVersion; }
 function _buildLearnerContext() {
   const a = analyze();

@@ -1,17 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091429';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091429';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091429';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091429';
-import { initSettings, refreshSettings } from './settings.js?v=2026091429';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091429';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091429';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091429';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091429';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091429';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091429';
-import { whoami, login, register, logout } from './auth.js?v=2026091429';
-import { $, $$ } from './dom.js?v=2026091429';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091430';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091430';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091430';
+import { initSettings, refreshSettings } from './settings.js?v=2026091430';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091430';
+import { renderProfileVis } from './diagrams.js?v=2026091430';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091430';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091430';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091430';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091430';
+import { whoami, login, register, logout } from './auth.js?v=2026091430';
+import { $, $$ } from './dom.js?v=2026091430';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -117,7 +116,7 @@ $('#syncNowBtn').addEventListener('click', async () => {
   if (res && res.ok) {
     // 拉取后刷新所有视图，让结果立刻可见
     renderDomains(); renderStats(); restoreSession(); refreshSettings();
-    refreshInsight(); renderConceptGraph(); renderProfileVis(); renderTodayPlan();
+    refreshInsight(); renderProfileVis(); renderTodayPlan();
     runSynthesisNow();
     if (st) {
       st.style.display = 'block'; st.className = 'sync-note ok';
@@ -158,8 +157,6 @@ $('#resetUndo').addEventListener('click', () => {
   } else toast('没有可恢复的备份');
 });
 
-// 待巩固：一键开始跨域巩固复习
-$('#consolStart').addEventListener('click', () => startConsolidateReview());
 
 $('#themeBtn').addEventListener('click', () => {
   applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
@@ -192,7 +189,7 @@ function renderArchive() {
   const list = $('#archiveList'); if (!list) return;
   const days = archiveByDay();
   if (!days.length) {
-    list.innerHTML = '<div class="archive-empty">还没有带日期的学习内容。写笔记 / 和教练聊 / 苏格拉底对话后，这里会按天自动聚合。</div>';
+    list.innerHTML = '<div class="archive-empty">还没有带日期的学习内容。写笔记或和教练聊后，这里会按天自动聚合。</div>';
     const sc = $('#archiveSelCount'); if (sc) sc.textContent = '0';
     return;
   }
@@ -306,8 +303,7 @@ function restoreSession() {
   restoreOpenState(ui);
   // 5) 在线教练可见对话
   if ((mode === 'coach' || ui.coachOpen) && getCoachLog().length) restoreCoachView();
-  // 6) 自测进度
-  restoreSelfTest(ui);
+  // 6) 自测模块已移除（续学无需此步骤）
 
   // 提示：接上了
   const t = ui.lastTs ? new Date(ui.lastTs) : null;
@@ -327,7 +323,7 @@ function mountInsight() {
   let _insTimer = null;
   setDataListener((silent) => {
     if (_insTimer) clearTimeout(_insTimer);
-    _insTimer = setTimeout(() => { refreshInsight(); renderTodayPlan(); renderProfileVis(); renderConceptGraph(); }, 150);
+    _insTimer = setTimeout(() => { refreshInsight(); renderTodayPlan(); renderProfileVis(); }, 150);
     // 笔记/标记变更只刷新「确定性面板」（雷达/今日推荐/画像/概念图由 markStatus 同步更新，无需模型）。
     // 不再触发 LLM 合成：笔记/标记不带新对话信号，原 2s 后静默合成会取最近 24 条教练转录（长对话上万 token）
     // 换 160 token 点评，投入产出比极差。教练点评改由「教练/自学轮次后的 scheduleSynthesis」+ 手动「重新点评」维持。
@@ -417,11 +413,8 @@ async function startApp() {
   initSettings();                  // 全局模型配置
   initCoach();                     // 在线教练：绑定对话相关事件
   applyTheme(getTheme());          // 主题
-  renderImpactRing();              // 生产影响环节点
   renderDomains();                 // 八域课程地图（空数据骨架，先出）
   renderStats();                   // 进度环 + 雷达（空数据骨架，先出）
-  renderTestDomains();             // 自测域按钮
-  initSelfTest();                  // 自测区交互
   // 2) 非阻塞拉后端状态：whoami 已唤醒容器，短超时通常秒回；失败后台兜底重试（冷启动）
   hydrateFromBackend();
 }
@@ -439,11 +432,9 @@ async function hydrateFromBackend(attempt = 0) {
   renderDomains();                 // 用真实数据重渲染
   renderStats();
   restoreSession();                // 接上上次进度（自动续学）
-  renderConsolidate();             // 待巩固队列
   // 重活（学习画像全量扫描 / 八域图谱）推迟到空闲帧，不阻塞首屏
   const _idle = (window.requestIdleCallback ? (cb) => window.requestIdleCallback(cb, { timeout: 1500 }) : (cb) => setTimeout(cb, 16));
   _idle(() => { try { mountInsight(); } catch (e) {} });         // 实时学习反馈面板（含全量分析）
-  _idle(() => { try { renderConceptGraph(); } catch (e) {} });   // 八域能力图谱
 }
 
 async function boot() {

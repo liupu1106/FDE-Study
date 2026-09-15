@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091429';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091429';
-import * as PB from './persist-backend.js?v=2026091429';
-import * as CFG from './config.js?v=2026091429';
-import { toast } from './ui.js?v=2026091429';
+import { $ } from './dom.js?v=2026091430';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091430';
+import * as PB from './persist-backend.js?v=2026091430';
+import * as CFG from './config.js?v=2026091430';
+import { toast } from './ui.js?v=2026091430';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091429';
+export const APP_VERSION = '2026091430';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -25,8 +25,6 @@ export let learnings = {};
      filter,          // 状态过滤 'all'|'todo'|'mid'|'ok'
      openDomains,     // 已展开的能力域 id 列表
      openTopics,      // 已展开的主题 tid 列表
-     openTopicChats,  // 已打开「💬 AI 对话」的主题 tid 列表
-     selfTest,        // { domainId, idx, queue } 自测进度（queue 为抽题顺序，保证续接同一题）
      coachOpen,       // 是否曾在线教练并产生了对话
      lastTs           // 最近一次变更时间
    }
@@ -67,47 +65,8 @@ export function notifyData() {
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
 export function resetProgress() { progress = {}; save(); }
 
-/* ---------- 待巩固队列（自测「完全不会」自动进，优先回放；间隔复习 SRS；跨域持久化在 uiState） ----------
-   结构：uiState.consolidate = [{ tid, due(ms 时间戳), reps(复习轮数) }]
-   due<=now 表示「该复习了」；复习后按 reps 延长间隔（艾宾浩斯式）。兼容旧版字符串数组。 */
-const DAY = 86400000;
-function _normItem(x) {
-  if (typeof x === 'string') return { tid: x, due: 0, reps: 0 };
-  return { tid: x.tid, due: x.due || 0, reps: x.reps || 0 };
-}
-function _intervalFor(reps) { return [0, DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY][Math.min(reps, 5)]; }
-export function getConsolidate() { return (Array.isArray(uiState.consolidate) ? uiState.consolidate : []).map(_normItem).map(x => x.tid); }
-export function getConsolidateItems() { return (Array.isArray(uiState.consolidate) ? uiState.consolidate : []).map(_normItem); }
-export function addConsolidate(tid, due) {
-  const list = getConsolidateItems();
-  const it = list.find(x => x.tid === tid);
-  if (it) { it.due = (typeof due === 'number') ? due : Date.now(); }
-  else list.push({ tid, due: (typeof due === 'number') ? due : Date.now(), reps: 0 });
-  setUIState({ consolidate: list });
-  return list;
-}
-// SRS：复习后更新间隔（ok 延长、todo 立即到期）；连续 3 次掌握视为已固化，移出待巩固
-export function setConsolidateReviewed(tid, mastered) {
-  const list = getConsolidateItems();
-  const it = list.find(x => x.tid === tid);
-  if (!it) return;
-  if (mastered) {
-    it.reps += 1;
-    if (it.reps >= 3) { removeConsolidate(tid); return; }
-    it.due = Date.now() + _intervalFor(it.reps);
-  } else {
-    it.reps = 0; it.due = Date.now();
-  }
-  setUIState({ consolidate: list });
-}
-export function removeConsolidate(tid) {
-  setUIState({ consolidate: getConsolidateItems().filter(x => x.tid !== tid) });
-}
-export function clearConsolidate() { setUIState({ consolidate: [] }); }
-// 到期数量（due<=now），用于首页徽标
-export function consolidateDueCount() { const n = Date.now(); return getConsolidateItems().filter(x => x.due <= n).length; }
 
-/* ---------- 学习笔记 / 苏格拉底对话记录 ---------- */
+/* ---------- 学习笔记 / 对话记录 ---------- */
 // learnings[tid] = { note: string, updated: ISO|null, logs: [{t:ISO, role:'u'|'a', x:text}] }
 export function getLearning(tid) {
   if (!learnings[tid]) learnings[tid] = { note: '', updated: null, logs: [] };
@@ -182,7 +141,7 @@ export function buildSummary() {
   // 一、今日收获
   L.push(`## 一、今日收获（苏格拉底式）\n`);
   if (todayItems.length === 0) {
-    L.push(`今日暂无苏格拉底对话或笔记记录。打开任意主题点「💬 AI 对话」与教练讨论、或点「📝 笔记」写下总结，下次导出即出现在此。\n`);
+    L.push(`今日暂无笔记或教练对话记录。和教练讨论、或点「📝 笔记」写下总结，下次导出即出现在此。\n`);
   } else {
     todayItems.forEach(it => {
       const stTxt = STATUS[it.st] || '未开始';
@@ -323,7 +282,7 @@ function buildSummaryHTML() {
   h += '<h2>一、今日收获</h2>';
   const todayItems = [];
   all.forEach(t => { const L = learnings[t.id]; if (!L) return; const noteToday = L.note && isToday(L.updated); const logsToday = (L.logs || []).filter(l => isToday(l.t)); if (noteToday || logsToday.length) todayItems.push({ t, note: noteToday ? L.note : '', logs: logsToday, st: progress[t.id] || 'todo' }); });
-  if (!todayItems.length) h += '<p>今日暂无苏格拉底对话或笔记记录。</p>';
+  if (!todayItems.length) h += '<p>今日暂无笔记或教练对话记录。</p>';
   else todayItems.forEach(it => {
     h += '<h3>' + E(it.t.id) + ' ' + E(it.t.name) + ' · 状态：' + (STATUS[it.st] || '未开始') + '</h3>';
     if (it.note) h += '<p><b>我的总结：</b>' + E(it.note) + '</p>';
@@ -490,7 +449,7 @@ function buildChatHTML(secs) {
     + '@media(prefers-color-scheme:dark){body{background:#0f1420;color:#e8edf6}h2{color:#93b4ff}section{background:#171e2c;border-color:#26303f}.msg.a .body{background:#1e1830;border-color:#3a2f5e;color:#e8edf6}.av{background:#1a2436;border-color:#2a3650}.msg.u .av{background:#5b8bff;border-color:#5b8bff}}'
     + '</style></head><body>';
   h += `<h1>FDE 学习对话记录</h1><p class="meta">由 FDE-Study 平台「导出对话」生成 · ${dateStr} · 你与 FDE 教练的苏格拉底式对话存档</p>`;
-  if (!secs.length) h += '<p class="empty">暂无对话记录。在「在线教练」或任意主题的「💬 AI 对话」里和教练聊过，即可导出。</p>';
+  if (!secs.length) h += '<p class="empty">暂无对话记录。在「在线教练」里和教练聊过，即可导出。</p>';
   secs.forEach(s => {
     h += `<section><h2>${esc(s.title)}</h2>`;
     s.logs.forEach(m => {
@@ -545,7 +504,7 @@ export function exportCoachMD() {
   return { name, text };
 }
 
-/* ---------- 每日归档：按天聚合所有带时间戳的学习内容（笔记 / 苏格拉底对话 / 在线教练），批量导出 ----------
+/* ---------- 每日归档：按天聚合所有带时间戳的学习内容（笔记 / 在线教练），批量导出 ----------
    设计：不做「另存一份归档库」，而是从现有 learnings / coachLog 的时间戳【派生】按天分组——
    零新存储 schema、和同步文件天然一致、跨设备不丢。每条内容都有 t/updated 时间戳，聚合成
    { 'YYYY-MM-DD': { date, title, count, notes:[], socratic:[], coach:[] } }，倒序排列。 */
@@ -583,7 +542,7 @@ export function archiveByDay() {
 }
 export function exportArchiveMD(days) {
   const all = (days && days.length) ? days : archiveByDay();
-  let md = '# FDE-Study 每日学习归档\n\n> 自动按天聚合（📝 笔记 · 💬 苏格拉底对话 · 🤖 在线教练），生成于 ' + new Date().toISOString().slice(0, 10) + '\n';
+  let md = '# FDE-Study 每日学习归档\n\n> 自动按天聚合（📝 笔记 · 🤖 在线教练），生成于 ' + new Date().toISOString().slice(0, 10) + '\n';
   if (!all.length) md += '\n（暂无带时间戳的学习内容）\n';
   for (const day of all) {
     md += `\n## ${day.title}（${day.count} 条）\n`;
@@ -669,7 +628,7 @@ export function exportArchiveHTML(days) {
 <div class="wrap">
   <header class="top">
     <h1>📅 FDE-Study 每日学习归档</h1>
-    <p>自动按天聚合（📝 笔记 · 💬 苏格拉底对话 · 🤖 在线教练）· 生成于 ${esc(gen)}</p>
+    <p>自动按天聚合（📝 笔记 · 🤖 在线教练）· 生成于 ${esc(gen)}</p>
   </header>
   ${dayCards}
   <footer>由 FDE-Study 生成 · 单文件离线打开，无需联网</footer>
