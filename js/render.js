@@ -1,10 +1,10 @@
 // ====== render.js · 八域课程地图 / 进度环 / 雷达图 / 过滤高亮 ======
-import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091428';
-import { progress, save, getUIState, setUIState } from './store.js?v=2026091428';
-import { tts } from './voice.js?v=2026091428';
-import { toast } from './ui.js?v=2026091428';
-import { toggleTopicChat, mountTopicChat } from './studychat.js?v=2026091428';
-import { $, $$ } from './dom.js?v=2026091428';
+import { DOMAINS, REFS, STATUS, STAT_CLASS, GOAL_HILITE } from './data.js?v=2026091429';
+import { progress, save, getUIState, setUIState } from './store.js?v=2026091429';
+import { tts } from './voice.js?v=2026091429';
+import { toast } from './ui.js?v=2026091429';
+import { toggleTopicChat, mountTopicChat } from './studychat.js?v=2026091429';
+import { $, $$ } from './dom.js?v=2026091429';
 
 /* ---------- 过滤 / 搜索状态 ---------- */
 let curFilter = 'all';

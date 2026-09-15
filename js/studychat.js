@@ -1,14 +1,14 @@
 // ====== studychat.js · 自学模式每个主题/自测题的苏格拉底对话（复用 coach 的流式调用） ======
 // 对话直连用户自己在「在线教练」里配置的模型（Key/Base/Model 共用），写进 learnings[tid].logs，
 // 并可一键存为学习笔记——这些都会进入「导出学习总结」的今日收获与历史节选。
-import { DOMAINS, COACH_SYS } from './data.js?v=2026091428';
-import { callLLMStream, errMsg } from './coach.js?v=2026091428';
-import { callParams, isReady } from './config.js?v=2026091428';
-import { getLearning, appendLog, setNote } from './store.js?v=2026091428';
-import { toast } from './ui.js?v=2026091428';
-import { scheduleSynthesis } from './assess.js?v=2026091428';
-import { learnerContext } from './insight.js?v=2026091428';
-import { $, $$ } from './dom.js?v=2026091428';
+import { DOMAINS, COACH_SYS } from './data.js?v=2026091429';
+import { callLLMStream, errMsg } from './coach.js?v=2026091429';
+import { callParams, isReady } from './config.js?v=2026091429';
+import { getLearning, appendLog, setNote } from './store.js?v=2026091429';
+import { toast } from './ui.js?v=2026091429';
+import { scheduleSynthesis } from './assess.js?v=2026091429';
+import { learnerContext } from './insight.js?v=2026091429';
+import { $, $$ } from './dom.js?v=2026091429';
 
 const hist = {};   // tid -> [{role, content}] 当前会话转录（内存）
 const ctrls = {};  // tid -> AbortController
@@ -115,7 +115,7 @@ function buildChat(tid, question, mountEl) {
   sum.addEventListener('click', () => {
     const c = cfg();
     if (!isReady()) { toast('请先点右上角「⚙️ 模型设置」填好 Key / Base / Model'); return; }
-    const transcript = (hist[tid] || []).map(m => (m.role === 'u' ? '我' : '教练') + ': ' + m.content).join('\n');
+    const transcript = (hist[tid] || []).slice(-WINDOW).map(m => (m.role === 'u' ? '我' : '教练') + ': ' + m.content).join('\n');
     if (!transcript) { toast('还没有对话可总结'); return; }
     const sys = COACH_SYS + '\n请把下面这段 FDE 学习对话提炼成 3–5 句中文总结：学习者今天在这个主题上弄懂了什么、还有哪个点模糊。只输出总结本身。';
     const aBody = addBubble(box, 'a', '');

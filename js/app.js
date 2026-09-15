@@ -1,17 +1,17 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091428';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091428';
-import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091428';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091428';
-import { initSettings, refreshSettings } from './settings.js?v=2026091428';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091428';
-import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091428';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091428';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091428';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091428';
-import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091428';
-import { whoami, login, register, logout } from './auth.js?v=2026091428';
-import { $, $$ } from './dom.js?v=2026091428';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, exportChatHTML, exportChatMD, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091429';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091429';
+import { renderTestDomains, initSelfTest, restoreSelfTest, renderConsolidate, startConsolidateReview } from './selftest.js?v=2026091429';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091429';
+import { initSettings, refreshSettings } from './settings.js?v=2026091429';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091429';
+import { renderImpactRing, renderConceptGraph, renderProfileVis } from './diagrams.js?v=2026091429';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091429';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091429';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091429';
+import { runSynthesisNow, scheduleSynthesis } from './assess.js?v=2026091429';
+import { whoami, login, register, logout } from './auth.js?v=2026091429';
+import { $, $$ } from './dom.js?v=2026091429';
 
 /* ---------- 实时学习反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 旧实现里「雷达评估」与「教练点评」各调一次 LLM；现合并为 runSynthesisNow / scheduleSynthesis，
@@ -324,14 +324,13 @@ function mountInsight() {
     if (b) openCoachTopic(b.dataset.tid);
   });
   // 笔记/标记变更实时刷新确定性面板 + 今日推荐；防抖避免连点全量重渲染
-  let _insTimer = null, _noteTimer = null;
+  let _insTimer = null;
   setDataListener((silent) => {
     if (_insTimer) clearTimeout(_insTimer);
     _insTimer = setTimeout(() => { refreshInsight(); renderTodayPlan(); renderProfileVis(); renderConceptGraph(); }, 150);
-    // R1：标记/笔记后刷新「教练点评」，让反馈面板与最新进度一致（assess 自带 15s 节流；无对话上下文时不烧 LLM）
-    // 远端自动同步(silent=true)时不触发 LLM 合成——背景轮询不该烧 token，用户手动改动仍正常点评
-    if (_noteTimer) clearTimeout(_noteTimer);
-    _noteTimer = setTimeout(() => { if (isReady() && !silent) runSynthesisNow(); }, 2000);
+    // 笔记/标记变更只刷新「确定性面板」（雷达/今日推荐/画像/概念图由 markStatus 同步更新，无需模型）。
+    // 不再触发 LLM 合成：笔记/标记不带新对话信号，原 2s 后静默合成会取最近 24 条教练转录（长对话上万 token）
+    // 换 160 token 点评，投入产出比极差。教练点评改由「教练/自学轮次后的 scheduleSynthesis」+ 手动「重新点评」维持。
   });
   refreshInsight();                                                       // 首屏立即出结果（确定性分析，无需模型）
   renderTodayPlan();

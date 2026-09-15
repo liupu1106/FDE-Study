@@ -4,13 +4,13 @@
 // 同时生成一句教练点评填充「实时学习反馈」面板的 AI 点评区——这两个输出合并为「一次」LLM 调用，
 // 避免每条消息既评雷达又单独生成点评造成的重复推理（省 token / 省延迟）。
 // 安全策略：只升档、不降档（AI 误判最多是多记了"会"，绝不会把已会标成"不会"）。
-import { DOMAINS, STATUS } from './data.js?v=2026091428';
-import { callLLMStream } from './coach.js?v=2026091428';
-import { callParams, isReady } from './config.js?v=2026091428';
-import { progress, getCoachLog } from './store.js?v=2026091428';
-import { markStatus } from './render.js?v=2026091428';
-import { toast } from './ui.js?v=2026091428';
-import { analyze, setAISummary, setAIPending } from './insight.js?v=2026091428';
+import { DOMAINS, STATUS } from './data.js?v=2026091429';
+import { callLLMStream } from './coach.js?v=2026091429';
+import { callParams, isReady } from './config.js?v=2026091429';
+import { progress, getCoachLog } from './store.js?v=2026091429';
+import { markStatus } from './render.js?v=2026091429';
+import { toast } from './ui.js?v=2026091429';
+import { analyze, setAISummary, setAIPending } from './insight.js?v=2026091429';
 
 const RANK = { todo: 1, mid: 2, ok: 3, unknown: 0 };
 const ALL_TIDS = new Set(DOMAINS.flatMap(d => d.topics.map(t => t.id)));
@@ -63,8 +63,10 @@ async function assessProgress(opts) {
   const weakTop = a.weak.slice(0, 4).map(x => `${x.t.id} ${x.t.name}`).join('、');
   let topicHint;
   if (isCoach) {
-    const list = DOMAINS.flatMap(d => d.topics.map(t => `${t.id} ${t.name}`)).join('；');
-    topicHint = `FDE 全部主题：${list}\n先判断对话最相关的主题 tid（若都不具体则填 null）`;
+    // 优化：不再每条教练轮重发全部 34 主题列表（原 ~651 token/轮）。
+    // 改为只发「薄弱区(前10) + 已学(前4)」候选子集，模型优先从中选 tid；涉及其他主题仍可返回其 id（格式 xxx-yyy）。
+    const cand = a.weak.slice(0, 10).concat(a.good.slice(0, 4)).map(x => `${x.t.id} ${x.t.name}`).join('、');
+    topicHint = `候选主题（优先从下列选最相关 tid；都不相关填 null；若对话明确涉及其他主题也可返回其 tid 如 xxx-yyy）：${cand || '（暂无，填 null）'}`;
   } else if (tid) {
     const m = topicMeta(tid);
     topicHint = `本主题固定为 ${tid} ${m ? m.t.name : ''}，只判断该主题 level，tid 固定填 "${tid}"`;
