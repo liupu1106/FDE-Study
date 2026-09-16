@@ -1,16 +1,16 @@
 // ====== app.js · 入口：装配各模块、绑定全局事件、启动 ======
-import { applyTheme, getTheme, exportSummary, exportSummaryPDF, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091501';
-import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091501';
-import { initCoach, restoreCoachView } from './coach.js?v=2026091501';
-import { initSettings, refreshSettings } from './settings.js?v=2026091501';
-import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091501';
-import { renderProfileVis } from './diagrams.js?v=2026091501';
-import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091501';
-import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091501';
-import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091501';
-import { runSynthesisNow } from './assess.js?v=2026091501';
-import { whoami, login, register, logout } from './auth.js?v=2026091501';
-import { $, $$ } from './dom.js?v=2026091501';
+import { applyTheme, getTheme, exportSummary, exportSummaryPDF, resetProgress, getUIState, setUIState, clearUIState, getCoachLog, exportSync, importSync, restoreBackup, hasBackup, backupCurrent, nextSteps, initBackendHydrate as hydrateStore, setDataListener, pullFromDisk, archiveByDay, exportArchiveMD, exportArchiveJSON, exportArchiveHTML, clearLocalStudyData } from './store.js?v=2026091602';
+import { renderDomains, renderStats, applyHilite, setFilter, setSearch, applyFilters, restoreOpenState } from './render.js?v=2026091602';
+import { initCoach, restoreCoachView } from './coach.js?v=2026091602';
+import { initSettings, refreshSettings } from './settings.js?v=2026091602';
+import { initBackendHydrate as hydrateConfig, callParams, isReady, getCfg, setCfg } from './config.js?v=2026091602';
+import { renderProfileVis } from './diagrams.js?v=2026091602';
+import { openModal, closeModal, toast, showExportModal } from './ui.js?v=2026091602';
+import { detectBackend, clearBackend, isBackendReady } from './persist-backend.js?v=2026091602';
+import { refreshInsight, setAISummary, setAIPending } from './insight.js?v=2026091602';
+import { runSynthesisNow } from './assess.js?v=2026091602';
+import { whoami, login, register, logout } from './auth.js?v=2026091602';
+import { $, $$ } from './dom.js?v=2026091602';
 
 /* ---------- 进度反馈：AI 教练点评（与雷达评估合并为单次合成，见 assess.js） ---------- */
 // 雷达评估与教练点评合并为单次 LLM 调用（runSynthesisNow）；仅在「进度反馈」点击时触发，不自动拉取，省 token / 省延迟。

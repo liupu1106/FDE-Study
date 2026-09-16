@@ -15,6 +15,29 @@ const providers = [];   // 各模块注册：() => 部分状态对象
 let timer = null;
 let pendingAfterReady = false;   // 后端未 ready 时若有强制推送请求，待 ready 后自动补推（防导入/批量写入冷启动丢数据）
 
+// 灾难恢复镜像：每次落盘同时把快照缓存到浏览器 localStorage（仅当非空），作为后端临时磁盘被清时的兜底。
+// 后端为唯一真相源；镜像只在「后端返回空但镜像非空」时回填，绝不覆盖有效后端数据。
+const DR_KEY = 'fde-study-dr-mirror-v1';
+function _hasContent(o) {
+  return !!(o && (
+    (o.progress && typeof o.progress === 'object' && Object.keys(o.progress).length) ||
+    (o.learnings && typeof o.learnings === 'object' && Object.keys(o.learnings).length) ||
+    (Array.isArray(o.coach) && o.coach.length)
+  ));
+}
+function _cacheMirror(merged) { try { if (_hasContent(merged)) localStorage.setItem(DR_KEY, JSON.stringify(merged)); } catch (e) {} }
+function _buildMerged() {
+  const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
+  for (const p of providers) {
+    try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
+  }
+  _cacheMirror(merged);
+  return merged;
+}
+export function getMirror() { try { const s = localStorage.getItem(DR_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+export function hasMirror() { const m = getMirror(); return _hasContent(m); }
+export function clearMirror() { try { localStorage.removeItem(DR_KEY); } catch (e) {} }
+
 export function registerProvider(fn) { if (typeof fn === 'function') providers.push(fn); }
 
 // 探测后端并缓存状态。已登录态(有 sid cookie)给长超时 + 失败重试一次，
@@ -81,10 +104,7 @@ export async function refreshBackendState(timeoutMs = 1500) {
 // 立即把合并后的全量快照 POST 回服务器（不走防抖，保证「一键同步」后磁盘与本地立刻一致）
 export async function forcePush() {
   if (!ready) return false;
-  const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
-  for (const p of providers) {
-    try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
-  }
+  const merged = _buildMerged();
   try {
     const r = await fetch('/api/state', {
       method: 'POST',
@@ -102,10 +122,7 @@ export function pushState() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(async () => {
     timer = null;
-    const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
-    for (const p of providers) {
-      try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
-    }
+    const merged = _buildMerged();
     try {
       await fetch('/api/state', {
         method: 'POST',
@@ -119,10 +136,7 @@ export function pushState() {
 // 立即把当前全量快照 POST 回服务器（不走防抖）。用于「导入同步文件 / 恢复备份 / 批量写入」等需要强一致落盘的场景。
 // 后端已 ready：立即发送；未 ready（冷启动/刚打开后端探测未完成）：标记 pending，待 detectBackend/refreshBackendState 成功时自动补推，绝不静默丢数据。
 function _flush() {
-  const merged = { _type: 'fde-study-state', _version: 1, ts: new Date().toISOString() };
-  for (const p of providers) {
-    try { const part = p(); if (part && typeof part === 'object') Object.assign(merged, part); } catch (e) {}
-  }
+  const merged = _buildMerged();
   fetch('/api/state', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

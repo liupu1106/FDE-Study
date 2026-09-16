@@ -1,15 +1,15 @@
 // ====== store.js · 进度状态 + 本地持久化 + 主题 + 学习笔记 + 学习总结导出 ======
-import { $ } from './dom.js?v=2026091432';
-import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091432';
-import * as PB from './persist-backend.js?v=2026091432';
-import * as CFG from './config.js?v=2026091432';
-import { toast } from './ui.js?v=2026091432';
+import { $ } from './dom.js?v=2026091602';
+import { DOMAINS, STATUS, mentionsTopic } from './data.js?v=2026091602';
+import * as PB from './persist-backend.js?v=2026091602';
+import * as CFG from './config.js?v=2026091602';
+import { toast } from './ui.js?v=2026091602';
 
 // 注册到后端持久化层：每次 pushState 都会带上这几块
 PB.registerProvider(() => ({ progress, learnings, ui: uiState, coach: coachLog }));
 
 // 单一版本常量：exportSync 的导出元数据与部署 ?v= 同步 bump，避免两处硬编码漂移
-export const APP_VERSION = '2026091432';
+export const APP_VERSION = '2026091602';
 
 const KEY = 'fde-study-progress-v1';   // 常量保留供 clearLocalStudyData 兜底清理，不再读写 localStorage
 const LKEY = 'fde-study-learnings-v1';
@@ -46,6 +46,7 @@ export function clearLocalStudyData() {
   learnings = {};
   uiState = {};
   coachLog = [];
+  PB.clearMirror();
   try { localStorage.removeItem(BACKUP_KEY); } catch (e) {}
 }
 
@@ -63,7 +64,7 @@ export function notifyData() {
 
 // 整体替换（导入用）：进度 + 笔记
 export function setAll(p, l) { progress = p || {}; learnings = l || {}; save(); saveLearnings(); }
-export function resetProgress() { progress = {}; save(); }
+export function resetProgress() { progress = {}; PB.clearMirror(); save(); }
 
 
 /* ---------- 学习笔记 / 对话记录 ---------- */
@@ -632,6 +633,19 @@ export function getTheme() { return localStorage.getItem('fde-theme') || 'light'
    从根本上消除「浏览器 localStorage 与后端冲突导致重复/覆盖错乱」的多数据源问题。 */
 export function initBackendHydrate() {
   const st = PB.getBackendState();
+  // 灾难恢复：云端返回空（临时磁盘被清 / 首次部署卷为空）但有本机浏览器镜像 → 用镜像回填，避免静默丢全部进度
+  const mirror = PB.getMirror();
+  const backendEmpty = !st || (!st.progress && !st.learnings && !(Array.isArray(st.coach) && st.coach.length));
+  if (backendEmpty && PB.hasMirror()) {
+    progress = mirror.progress || {};
+    learnings = mirror.learnings || {};
+    if (mirror.ui && typeof mirror.ui === 'object') uiState = mirror.ui;
+    if (Array.isArray(mirror.coach)) coachLog = _mergeCoach(mirror.coach);
+    notifyData();
+    if (PB.isBackendReady()) { try { const fp = PB.forcePush(); if (fp && fp.catch) fp.catch(() => {}); } catch (e) {} }
+    toast('⚠️ 云端进度为空，已从本机浏览器缓存恢复（建议导出同步文件留底）');
+    return true;
+  }
   if (!st) return false;
   let changed = false;
   if (st.progress && typeof st.progress === 'object') { progress = st.progress; changed = true; }

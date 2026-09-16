@@ -278,6 +278,22 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(404); res.end(); return;
   }
 
+  // ---------- API: 存储自检（诊断用，无鉴权，仅暴露聚合信息，便于排查“数据没加载”类问题） ----------
+  if (url.pathname === '/api/storage') {
+    let userCount = 0, totalBytes = 0; const users = [];
+    try {
+      const dirs = await fsp.readdir(USERS_DIR);
+      for (const uid of dirs) {
+        try {
+          const st = await fsp.stat(path.join(USERS_DIR, uid, 'state.json'));
+          userCount++; totalBytes += st.size; users.push({ uid, bytes: st.size });
+        } catch (e) {}
+      }
+    } catch (e) {}
+    sendJSON(res, 200, { vol: !!VOL, volumeMountPath: VOL || null, dataDir: DATA_DIR, userCount, totalBytes, users });
+    return;
+  }
+
   // ---------- 静态文件 ----------
   let pathname = decodeURIComponent(url.pathname);
   if (pathname === '/') pathname = '/index.html';
