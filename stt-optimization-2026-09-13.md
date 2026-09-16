@@ -92,5 +92,5 @@
    - ⚠️ 这一步是真·端到端，需你的 DashScope Key（环境里没有，无法由我代测）。本地已用假 Key 证明契约正确，只差真 Key 跑通。
 
 ### 6.5 仍待收尾（全局）
-- Railway **持久卷**：尚未建 Volume 挂 `/data`，重启会丢同步数据（含 asr-tmp，但 asr-tmp 任务完即删，主要丢 cloud 同步槽）。建议建 Volume 挂 `/data` 并设 `RAILWAY_VOLUME_MOUNT_PATH=/data`。
+- Railway **持久卷**：已挂载（`RAILWAY_VOLUME_MOUNT_PATH=/data`），跨重启保留 data/（2026-09-16 /api/storage 实测 vol:true）。建议已落实。
 - **GitHub PAT 仍未撤销**：那条 classic PAT 还有效，去 https://github.com/settings/tokens 撤掉。

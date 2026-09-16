@@ -75,7 +75,7 @@
 
 ## 五、待办（延续复盘）
 
-- [ ] Railway 建 Volume 挂 `/data`（画布右键 Create Volume → 选 FDE-Study → Mount Path `/data`；变量 Railway 自动注入，不用手设）
+- [x] Railway 建 Volume 挂 `/data`（已完成：pu 在控制台挂载，`RAILWAY_VOLUME_MOUNT_PATH=/data` 生效；2026-09-16 /api/storage 实测 vol:true）
 - [ ] 撤销 GitHub PAT（https://github.com/settings/tokens）
 - [ ] 双端实测互同步
 - [ ] 视延迟体验决定是否迁腾讯轻量
